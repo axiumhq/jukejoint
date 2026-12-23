@@ -101,6 +101,34 @@ test('names, world snapshots and structure damage rewind independently', () => {
     assert.throws(() => parseFrames(text([...data, bad]), game));
 });
 
+import { matchTick, shift } from './replay.ts';
+test('the match clock stands still during pauses', () => {
+  const { pauses } = parseFrames(text([...data, ['pause', 50, 80], ['pause', 100, 120]]), game);
+  assert.deepEqual(
+    [40, 50, 65, 80, 90, 110, 130].map((t) => matchTick(pauses, t)),
+    [40, 50, 50, 50, 60, 70, 80],
+  );
+  assert.equal(shift(pauses, 45, 10), 85);
+  assert.equal(shift(pauses, 85, -10), 45);
+  assert.equal(shift(pauses, 45, 40), 135);
+  assert.equal(shift(pauses, 65, 1), 81);
+  assert.equal(shift(pauses, 10, -20), 0);
+  assert.equal(shift(pauses, 190, 50, 200), 200);
+  assert.equal(shift([], 45, 10), 55);
+  assert.equal(reviewStart(90, 1, pauses), 82);
+  assert.equal(reviewStart(85, 1, pauses), 47);
+  assert.deepEqual(scene.pauses, []);
+  for (const bad of [
+    [['pause', 80, 50]],
+    [['pause', 50, 201]],
+    [
+      ['pause', 50, 80],
+      ['pause', 70, 90],
+    ],
+  ])
+    assert.throws(() => parseFrames(text([...data, ...bad]), game));
+});
+
 test('urn delivery requires consecutive samples and an opposite endpoint', () => {
   const urn = (tick, x, slot) => ['world', tick, 32, [['urn', 77, x, 0, 2, 0, 0, slot]]];
   const events = (x, end) =>

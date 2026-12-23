@@ -8,6 +8,9 @@ export type Replay = {
   build: number;
 };
 
+/** Recording ticks between which the match clock stood still. */
+export type Pause = [start: number, end: number];
+
 export type Point = { x: number; y: number };
 type Sample = Point & { tick: number; entity: number };
 type Building = { tick: number; hp: number; max: number; lane: number; phase: number; hit: number };
@@ -49,6 +52,20 @@ export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 }
 
+/** Match time, in ticks, at a recording tick. */
+export function matchTick(pauses: Pause[], tick: number) {
+  let paused = 0;
+  for (const [start, end] of pauses) if (tick > start) paused += Math.min(tick, end) - start;
+  return tick - paused;
+}
+
+/** Move by an amount of match time, so a pause is never replayed or counted. */
+export function shift(pauses: Pause[], tick: number, delta: number, ticks = Infinity) {
+  let target = Math.max(0, matchTick(pauses, tick) + delta);
+  for (const [start, end] of pauses) if (target >= start) target += end - start;
+  return Math.min(ticks, target);
+}
+
 export function parseFrames(text: string, game: Replay) {
   const tracks: Track[] = game.heroes.map(([slot, hero]) => ({
     hero,
@@ -65,6 +82,7 @@ export function parseFrames(text: string, game: Replay) {
   const events: Moment[] = [];
   const transfers: Moment[] = [];
   const locations: (Point & { kind: string })[] = [];
+  const pauses: Pause[] = [];
   const camps = new Map<string, Point & { kind: string }>();
   const invalid = new Error('Dados de reprodução inválidos. Importe o arquivo novamente.');
   for (const line of text.split('\n')) {
@@ -89,7 +107,10 @@ export function parseFrames(text: string, game: Replay) {
       a > game.ticks
     )
       throw invalid;
-    if (kind === 'name') {
+    if (kind === 'pause') {
+      if (b <= a || b > game.ticks || a < (pauses.at(-1)?.[1] ?? 0)) throw invalid;
+      pauses.push([a, b]);
+    } else if (kind === 'name') {
       const track = tracks[b - 1];
       if (
         !track ||
@@ -205,6 +226,7 @@ export function parseFrames(text: string, game: Replay) {
     events,
     transfers,
     world,
+    pauses,
     urns: urnEvents(world),
     locations,
     economy,
@@ -240,8 +262,8 @@ export function position(track: Track, tick: number) {
   return { x: a.x + ((b?.x ?? a.x) - a.x) * f, y: a.y + ((b?.y ?? a.y) - a.y) * f, alive };
 }
 
-export function reviewStart(tick: number, hz: number) {
-  return Math.max(0, tick - 8 * hz);
+export function reviewStart(tick: number, hz: number, pauses: Pause[] = []) {
+  return shift(pauses, tick, -8 * hz);
 }
 
 export function vitalsAt(track: Track, tick: number) {

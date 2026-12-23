@@ -5,6 +5,8 @@ import { MatchPanel, MapReferences, RosterEntry, imageFor, itemName } from './Ma
 import { heroes } from './heroes';
 import {
   clock,
+  matchTick,
+  shift,
   vitalsAt,
   parseFrames,
   position,
@@ -290,7 +292,9 @@ function MapView({
 }
 
 function Player({ scene, game }: { scene: Scene; game: Replay }) {
-  const [tick, seek] = useState(Math.min(game.ticks, Math.max(16, reviewStart(game.deaths[0] ?? 0, game.hz))));
+  const [tick, seek] = useState(
+    Math.min(game.ticks, Math.max(16, reviewStart(game.deaths[0] ?? 0, game.hz, scene.pauses))),
+  );
   const [playing, play] = useState(false);
   const [speed, rate] = useState(1);
   const [focus, setFocus] = useState(0);
@@ -314,13 +318,13 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         const dt = (event.key === 'ArrowLeft' ? -1 : 1) * game.hz * 10;
-        seek((t) => Math.max(0, Math.min(game.ticks, t + dt)));
+        seek((t) => shift(scene.pauses, t, dt, game.ticks));
       }
       if (event.key === 'Escape') setFocus(0);
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [game]);
+  }, [game, scene]);
   const name = (slot: number) => {
     const id = game.heroes[slot - 1]?.[1];
     return id ? (heroes[id] ?? 'Herói #' + id) : 'Desconhecido';
@@ -343,6 +347,8 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
     );
   }, [scene, filter, focus]);
   const enriched = scene.tracks.some((t) => t.vitals.length > 0);
+  const time = (n: number) => clock(matchTick(scene.pauses, n) / game.hz);
+  const step = (seconds: number) => seek((t) => shift(scene.pauses, t, seconds * game.hz, game.ticks));
   const jump = (n: number) => seek(Math.max(0, Math.min(game.ticks, n)));
   const toggle = () => {
     if (tick >= game.ticks) seek(0);
@@ -356,7 +362,7 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
       play(false);
       return;
     }
-    seek(reviewStart(e.tick, game.hz));
+    seek(reviewStart(e.tick, game.hz, scene.pauses));
     setFocus(e.slot);
     play(true);
   }
@@ -368,13 +374,13 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
       const elapsed = Math.max(0, now - last);
       if (elapsed >= 30) {
         last = now;
-        seek((t) => Math.min(game.ticks, t + (elapsed * game.hz * speed) / 1000));
+        seek((t) => shift(scene.pauses, t, (elapsed * game.hz * speed) / 1000, game.ticks));
       }
       frame = requestAnimationFrame(advance);
     }
     frame = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(frame);
-  }, [playing, speed, game]);
+  }, [playing, speed, game, scene]);
   useEffect(() => {
     if (tick >= game.ticks) play(false);
   }, [tick, game.ticks]);
@@ -452,7 +458,7 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
           <div key={filter + (filter === 'player' || filter === 'trades' ? focus : 0)}>
             {events.map((e, i) => (
               <button key={i} aria-pressed={review === e} onClick={() => reviewMoment(e)}>
-                <time>{clock(e.tick / game.hz)}</time>
+                <time>{time(e.tick)}</time>
                 <b style={{ color: color(e.site?.team ?? scene.tracks[e.slot - 1]?.team ?? 0) }}>
                   {e.urn ? 'U' : e.trade ? (e.trade.removed ? '−' : '+') : e.site ? '◆' : '×'}
                 </b>
@@ -470,7 +476,7 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
               key={i}
               style={{ left: (100 * e.tick) / game.ticks + '%' }}
               className={e.site || e.urn ? 'objective' : e.trade ? 'trade' : ''}
-              title={clock(e.tick / game.hz) + ' · ' + title(e)}
+              title={time(e.tick) + ' · ' + title(e)}
               tabIndex={-1}
               onClick={() => reviewMoment(e)}
             />
@@ -487,17 +493,18 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
           onChange={(e) => jump(+e.target.value)}
         />
         <div className="controls">
-          <button onClick={() => jump(tick - game.hz * 10)}>−10 s</button>
+          <button onClick={() => step(-10)}>−10 s</button>
           <button className="primary" onClick={toggle}>
             {playing ? 'Pausar' : 'Reproduzir'}
           </button>
-          <button onClick={() => jump(tick + game.hz * 10)}>+10 s</button>
+          <button onClick={() => step(10)}>+10 s</button>
           <strong>
-            {clock(tick / game.hz)} / {clock(game.ticks / game.hz)}
+            {time(tick)} / {time(game.ticks)}
           </strong>
           <span>
-            {review && Math.abs(review.tick - tick) < 9 * game.hz
-              ? title(review) + ' · ' + clock(review.tick / game.hz)
+            {review &&
+            Math.abs(matchTick(scene.pauses, review.tick) - matchTick(scene.pauses, tick)) < 9 * game.hz
+              ? title(review) + ' · ' + time(review.tick)
               : filter === 'urn'
                 ? 'U Urna'
                 : filter === 'trades'

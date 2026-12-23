@@ -112,9 +112,13 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
             if fs::read(tmp.join("summary.json")).map_err(|_| IO_ERROR)?
                 == fs::read(dest.join("summary.json")).map_err(|_| IO_ERROR)?
             {
-                for file in ["tactics.jsonl", "state.jsonl", "world-v1.jsonl"] {
+                // Readers without the pause clock also wrote wrong ultimate cooldowns.
+                let stale = tmp.join("clock-v1.jsonl").is_file()
+                    && !dest.join("clock-v1.jsonl").exists();
+                for file in ["tactics.jsonl", "state.jsonl", "world-v1.jsonl", "clock-v1.jsonl"] {
                     let extra = tmp.join(file);
-                    if extra.is_file() && !dest.join(file).exists() {
+                    let refresh = stale && file == "state.jsonl";
+                    if extra.is_file() && (refresh || !dest.join(file).exists()) {
                         fs::rename(extra, dest.join(file)).map_err(|_| IO_ERROR)?;
                     }
                 }
@@ -195,6 +199,7 @@ fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
         ("tactics.jsonl", 4 << 20),
         ("state.jsonl", 64 << 20),
         ("world-v1.jsonl", 128 << 20),
+        ("clock-v1.jsonl", 1 << 20),
     ] {
         let source = path.join(file);
         if file != "frames.jsonl" && !source.exists() {
@@ -264,11 +269,15 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let demo = PathBuf::from(std::env::var_os("JJ_TEST_DEMO").unwrap());
         let first = import(&dir, &demo).unwrap();
-        for file in ["tactics.jsonl", "state.jsonl", "world-v1.jsonl"] {
-            fs::remove_file(dir.join(first.id.to_string()).join(file)).unwrap();
+        let saved = dir.join(first.id.to_string());
+        for file in ["tactics.jsonl", "state.jsonl", "world-v1.jsonl", "clock-v1.jsonl"] {
+            fs::remove_file(saved.join(file)).unwrap();
         }
         let legacy = load_frames(&dir, first.id).unwrap();
+        fs::write(saved.join("state.jsonl"), "old reader").unwrap();
         let second = import(&dir, &demo).unwrap();
+        assert!(saved.join("clock-v1.jsonl").is_file());
+        assert_ne!(fs::read(saved.join("state.jsonl")).unwrap(), b"old reader");
         let upgraded = load_frames(&dir, first.id).unwrap();
         assert!(upgraded.starts_with(&legacy) && upgraded.len() > legacy.len());
         let lines = std::str::from_utf8(&upgraded).unwrap();
