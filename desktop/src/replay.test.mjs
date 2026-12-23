@@ -71,3 +71,41 @@ test('seek through upgrades without keeping future items or stale economy sample
   assert.deepEqual(inventoryAt(tracks[0], 10), []);
   assert.throws(() => parseFrames(text([...data, ['vital', 16, 99, 300, 600, 100, 2200, 2, 3]]), game));
 });
+
+import { worldAt, buildingAt } from './replay.ts';
+test('names, world snapshots and structure damage rewind independently', () => {
+  const wave = ['wave', 56, 78, 45, 2, 10, 15, 0];
+  const s = parseFrames(
+    text([
+      ...data,
+      ['name', 0, 1, [65, 10, 66]],
+      ['building', 10, 77, 95, 100, 4, 0],
+      ['building', 16, 77, 30, 100, 4, 0],
+      ['world', 32, 32, [wave]],
+      ['world', 64, 32, []],
+    ]),
+    game,
+  );
+  assert.equal(s.tracks[0].name, 'AB');
+  assert.deepEqual(worldAt(s, 64), []);
+  assert.deepEqual(worldAt(s, 63), [wave]);
+  assert.equal(worldAt(s, 96), undefined);
+  assert.equal(buildingAt(s.sites[0], 17).hit, 16);
+  assert.equal(buildingAt(s.sites[0], 14).hp, 95);
+  assert.equal(buildingAt(s.sites[0], 9), undefined);
+  for (const bad of [
+    ['name', 0, 1, [1114112]],
+    ['world', 32, 32, [[1]]],
+    ['building', 14, 78, 20, 100, 4, 0],
+  ])
+    assert.throws(() => parseFrames(text([...data, bad]), game));
+});
+
+test('urn delivery requires consecutive samples and an opposite endpoint', () => {
+  const urn = (tick, x, slot) => ['world', tick, 32, [['urn', 77, x, 0, 2, 0, 0, slot]]];
+  const events = (x, end) =>
+    parseFrames(text([...data, urn(32, -6500, 0), urn(64, x, 1), ['world', end, 32, []]]), game).urns;
+  assert.equal(events(6400, 96)[1].urn, 'Entrega provável');
+  assert.equal(events(6400, 128).length, 1);
+  assert.equal(events(0, 96).length, 1);
+});

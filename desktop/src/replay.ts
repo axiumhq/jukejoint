@@ -10,9 +10,21 @@ export type Replay = {
 
 export type Point = { x: number; y: number };
 type Sample = Point & { tick: number; entity: number };
-export type Landmark = Point & { id: number; kind: string; team: number; end: number };
+type Building = { tick: number; hp: number; max: number; lane: number; phase: number; hit: number };
+export type Marker = [
+  kind: string,
+  id: number,
+  x: number,
+  y: number,
+  team: number,
+  hp: number,
+  max: number,
+  carrier: number,
+];
+const markerKinds = new Set(['wave', 'camp', 'power', 'urn', 'rejuv', 'boss']);
+export type Landmark = Point & { id: number; kind: string; team: number; end: number; changes: Building[] };
 export type Trade = { id: number; removed: boolean };
-export type Moment = { tick: number; slot: number; site?: Landmark; trade?: Trade };
+export type Moment = { tick: number; slot: number; site?: Landmark; trade?: Trade; urn?: string };
 export type Vital = {
   tick: number;
   hp: number;
@@ -26,6 +38,7 @@ export type Track = {
   slot: number;
   team: number;
   hero: number;
+  name?: string;
   vitals: Vital[];
   trades: (Trade & { tick: number })[];
   samples: Sample[];
@@ -46,6 +59,7 @@ export function parseFrames(text: string, game: Replay) {
     samples: [],
     life: [],
   }));
+  const world = new Map<number, Marker[]>();
   const sites = new Map<number, Landmark>();
   const routes = new Map<number, Landmark[]>();
   const events: Moment[] = [];
@@ -58,11 +72,67 @@ export function parseFrames(text: string, game: Replay) {
     const [kind, a, b, c, x, y, z, level, ult] = JSON.parse(line);
     if (![a, b].every(Number.isSafeInteger) || a < 0) throw invalid;
     if (
-      ['xyz', 'life', 'death', 'down', 'vital', 'buy', 'remove', 'mid', 'neutral', 'pickup'].includes(kind) &&
+      [
+        'xyz',
+        'life',
+        'death',
+        'down',
+        'vital',
+        'buy',
+        'remove',
+        'mid',
+        'neutral',
+        'pickup',
+        'building',
+        'world',
+      ].includes(kind) &&
       a > game.ticks
     )
       throw invalid;
-    if (kind === 'vital') {
+    if (kind === 'name') {
+      const track = tracks[b - 1];
+      if (
+        !track ||
+        !Array.isArray(c) ||
+        c.length > 64 ||
+        !c.every((v) => Number.isInteger(v) && v >= 0 && v <= 0x10ffff)
+      )
+        throw invalid;
+      track.name = String.fromCodePoint(...c)
+        .replace(/[\p{Cc}\p{Cf}]/gu, '')
+        .trim();
+    } else if (kind === 'world') {
+      if (
+        b !== 32 ||
+        a % 32 ||
+        world.has(a) ||
+        !Array.isArray(c) ||
+        c.some(
+          (row) =>
+            !Array.isArray(row) ||
+            row.length !== 8 ||
+            row[7] < 0 ||
+            row[7] > tracks.length ||
+            !markerKinds.has(row[0]) ||
+            !row.every((n, i) => i === 0 || Number.isSafeInteger(n)),
+        )
+      )
+        throw invalid;
+      world.set(a, c);
+    } else if (kind === 'building') {
+      const site = sites.get(b);
+      const prev = site?.changes.at(-1);
+      if (!site || ![c, x, y, z].every(Number.isSafeInteger) || x <= 0 || (prev && prev.tick >= a))
+        throw invalid;
+      site.changes.push({
+        tick: a,
+        hp: c,
+        max: x,
+        lane: y,
+        phase: z,
+        hit: prev && c < prev.hp ? a : (prev?.hit ?? -Infinity),
+      });
+    } else if (kind === 'vital') {
       const player = tracks[b - 1];
       if (
         !player ||
@@ -108,11 +178,11 @@ export function parseFrames(text: string, game: Replay) {
       }
     } else {
       if (
-        !['zip', 'guardian', 'walker', 'base', 'patron', 'shop'].includes(kind) ||
+        !['zip', 'guardian', 'walker', 'base', 'patron', 'shop', 'shrine'].includes(kind) ||
         ![x, y].every(Number.isFinite)
       )
         throw invalid;
-      const site = { kind, id: a, team: b, x, y, end: Infinity };
+      const site: Landmark = { changes: [], kind, id: a, team: b, x, y, end: Infinity };
       if (kind === 'zip') {
         if (!routes.has(c)) routes.set(c, []);
         routes.get(c)!.push(site);
@@ -130,7 +200,17 @@ export function parseFrames(text: string, game: Replay) {
       if (delta != null) economy.push({ tick, delta });
     }
   }
-  return { tracks, events, transfers, locations, economy, routes: [...routes.values()], sites: [...sites.values()] };
+  return {
+    tracks,
+    events,
+    transfers,
+    world,
+    urns: urnEvents(world),
+    locations,
+    economy,
+    routes: [...routes.values()],
+    sites: [...sites.values()],
+  };
 }
 
 export type Scene = ReturnType<typeof parseFrames>;
@@ -190,4 +270,40 @@ export function advantage(tracks: Track[], tick: number) {
     delta += t.team === 2 ? v.worth : -v.worth;
   }
   return delta;
+}
+
+export function worldAt(scene: Scene, tick: number) {
+  return scene.world.get(Math.floor(tick / 32) * 32);
+}
+export function buildingAt(site: Landmark, tick: number) {
+  return site.changes[indexAt(site.changes, tick)];
+}
+
+// A disappearance alone can also be a drop, timeout or missing sample.
+function urnEvents(world: Map<number, Marker[]>) {
+  const result: Moment[] = [];
+  let last: Marker | undefined;
+  let start: Point | undefined;
+  let previous = -1;
+  for (const [tick, rows] of world) {
+    const urn = rows.find((r) => r[0] === 'urn');
+    if (tick - previous !== 32) {
+      last = undefined;
+      start = undefined;
+    }
+    if (urn) {
+      if (!last && !urn[7]) start = { x: urn[2], y: urn[3] };
+      if (urn[7] && urn[7] !== last?.[7]) result.push({ tick, slot: urn[7], urn: 'Transporte' });
+    } else if (
+      last?.[7] &&
+      start &&
+      Math.abs(start.x) > 5000 &&
+      Math.hypot(last[2] + start.x, last[3] + start.y) < 650
+    ) {
+      result.push({ tick, slot: last[7], urn: 'Entrega provável' });
+    }
+    last = urn;
+    previous = tick;
+  }
+  return result;
 }

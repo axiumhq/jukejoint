@@ -112,7 +112,7 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
             if fs::read(tmp.join("summary.json")).map_err(|_| IO_ERROR)?
                 == fs::read(dest.join("summary.json")).map_err(|_| IO_ERROR)?
             {
-                for file in ["tactics.jsonl", "state.jsonl"] {
+                for file in ["tactics.jsonl", "state.jsonl", "world-v1.jsonl"] {
                     let extra = tmp.join(file);
                     if extra.is_file() && !dest.join(file).exists() {
                         fs::rename(extra, dest.join(file)).map_err(|_| IO_ERROR)?;
@@ -194,6 +194,7 @@ fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
         ("frames.jsonl", 64 << 20),
         ("tactics.jsonl", 4 << 20),
         ("state.jsonl", 64 << 20),
+        ("world-v1.jsonl", 128 << 20),
     ] {
         let source = path.join(file);
         if file != "frames.jsonl" && !source.exists() {
@@ -263,7 +264,7 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let demo = PathBuf::from(std::env::var_os("JJ_TEST_DEMO").unwrap());
         let first = import(&dir, &demo).unwrap();
-        for file in ["tactics.jsonl", "state.jsonl"] {
+        for file in ["tactics.jsonl", "state.jsonl", "world-v1.jsonl"] {
             fs::remove_file(dir.join(first.id.to_string()).join(file)).unwrap();
         }
         let legacy = load_frames(&dir, first.id).unwrap();
@@ -271,6 +272,7 @@ mod tests {
         let upgraded = load_frames(&dir, first.id).unwrap();
         assert!(upgraded.starts_with(&legacy) && upgraded.len() > legacy.len());
         let lines = std::str::from_utf8(&upgraded).unwrap();
+        assert!(lines.contains("[\"world\",") && lines.contains("[\"building\","));
         assert!(lines.contains("[\"vital\",") && lines.contains("[\"life\","));
         assert!(load_frames(&dir, first.id + 1).is_err());
         assert_eq!(first.id, second.id);

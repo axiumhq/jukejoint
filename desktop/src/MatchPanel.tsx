@@ -13,14 +13,24 @@ export const itemName = (id: number) => items[id] ?? 'Item #' + id;
 const format = new Intl.NumberFormat('pt-BR');
 const num = (value: number) => format.format(value);
 
-export function RosterEntry({ track, tick, alive }: { track: Track; tick: number; alive: boolean }) {
+export function RosterEntry({
+  track,
+  tick,
+  alive,
+  label,
+}: {
+  label?: string | undefined;
+  track: Track;
+  tick: number;
+  alive: boolean;
+}) {
   const state = vitalsAt(track, tick);
   const image = imageFor('hero', track.hero);
   return (
     <>
       {image && <img className={alive ? 'portrait' : 'portrait dead'} src={image} alt="" />}
-      <span className="player-info">
-        <span className={alive ? '' : 'dead'}>{heroes[track.hero] ?? '#' + track.hero}</span>
+      <span className="player-info" title={label ? label + ' · ' + heroes[track.hero] : heroes[track.hero]}>
+        <span className={alive ? '' : 'dead'}>{label || heroes[track.hero] || '#' + track.hero}</span>
         {state && (
           <meter
             min="0"
@@ -41,6 +51,12 @@ export const MapReferences = memo(function MapReferences({ scene }: { scene: Sce
       {scene.locations.map((p, i) => {
         const x = 500 + p.x / 23,
           y = 500 - p.y / 23;
+        if (scene.world.size)
+          return p.kind === 'pickup' ? (
+            <circle key={i} cx={x} cy={y} r="4" stroke="#9aae89" opacity=".55" strokeWidth="2" fill="none">
+              <title>Ponto de pickup · disponibilidade desconhecida</title>
+            </circle>
+          ) : null;
         if (p.kind === 'mid')
           return (
             <g key={i} transform={`translate(${x} ${y})`}>

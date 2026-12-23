@@ -26,7 +26,10 @@ def cache(task):
         return
     try:
         data = download(url)
-        if data.startswith(b"RIFF") and data[8:12] == b"WEBP" and len(data) < 1000000:
+        if filename == "midtown.png":
+            if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) < 2000000:
+                dest.write_bytes(data)
+        elif data.startswith(b"RIFF") and data[8:12] == b"WEBP" and len(data) < 1000000:
             dest.write_bytes(data)
     except subprocess.CalledProcessError:
         print("Unavailable", filename)
@@ -41,6 +44,12 @@ if __name__ == "__main__":
         for h in heroes
         if h["player_selectable"] and not h["disabled"]
     ]
+    jobs.append(
+        (
+            "midtown.png",
+            "https://assets-bucket.deadlock-api.com/assets-api-res/images/maps/minimap_midtown_mid.png",
+        )
+    )
     for i in items:
         if i.get("shopable"):
             jobs.append(
@@ -51,4 +60,4 @@ if __name__ == "__main__":
             )
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(cache, jobs))
-    print("Cached", len(list(OUT.glob("*.webp"))), "of", len(jobs))
+    print("Cached", sum((OUT / name).is_file() for name, _ in jobs), "of", len(jobs))
