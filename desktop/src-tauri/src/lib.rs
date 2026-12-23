@@ -4,6 +4,8 @@
 
 pub mod auth;
 mod commands;
+#[cfg(target_os = "linux")]
+mod replay_lab;
 pub mod deeplink;
 pub mod engine;
 mod notice;
@@ -60,6 +62,10 @@ pub struct AppState {
 struct PendingLinks(Mutex<Vec<String>>);
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--replays")) {
+        return replay_lab::run();
+    }
     let app = tauri::Builder::default()
         // Precisa ser o primeiro plugin: uma segunda execução repassa os argumentos (o link) para
         // esta e encerra; com a feature deep-link, o link chega em on_open_url.

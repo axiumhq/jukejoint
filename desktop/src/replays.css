@@ -1,0 +1,21 @@
+.replay-lab { margin: auto; max-width: 1040px; padding: clamp(20px, 4vw, 48px); font-variant-numeric: tabular-nums; }
+.replay-lab header, .replay-lab .match, .replay-lab .events > div { display: flex; align-items: center; justify-content: space-between; }
+.replay-lab small, .replay-lab th { text-transform: uppercase; font-size: 11px; letter-spacing: .12em; color: var(--tx-2); }
+.replay-lab small { color: var(--acc); }
+.replay-lab h1 { font-size: 36px; letter-spacing: -.04em; margin: 2px 0; }
+.replay-lab h2 { font-size: 20px; margin: 0; }
+.replay-lab button, .replay-lab select { cursor: pointer; border: 1px solid var(--s4); border-radius: 6px; padding: 10px 14px; background: var(--s2); color: var(--tx); }
+.replay-lab button { background: var(--acc); color: var(--acc-ink); font-weight: 650; }
+.replay-lab button:hover { background: var(--acc-hi); }
+.replay-lab progress { width: 100%; accent-color: var(--acc); }
+.replay-lab .match, .replay-lab .events > div, .replay-lab p { margin: 16px 0; color: var(--tx-2); font-size: 14px; }
+.replay-lab .empty { text-align: center; padding: 10vh 0; }
+.replay-lab .events { background: var(--s2); padding: 18px 22px 1px; border-radius: 8px; }
+.replay-lab .ruler { height: 34px; position: relative; border-bottom: 1px solid var(--s4); }
+.replay-lab .ruler i { position: absolute; width: 2px; bottom: 0; height: 80%; background: var(--acc); opacity: .8; }
+.replay-lab .lineup { display: grid; grid-template-columns: 1fr 1fr; gap: 5%; margin-top: 20px; }
+.replay-lab table { border-collapse: collapse; text-align: left; }
+.replay-lab :is(td, th) { padding: 9px 4px; border-bottom: 1px solid var(--s4); }
+.replay-lab td:first-child { width: 20%; color: var(--tx-3); }
+.replay-lab :is(td, th):last-child { text-align: right; }
+.replay-lab [role=alert] { color: var(--warn); }

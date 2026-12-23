@@ -13,6 +13,8 @@ use std::{fs, path::Path};
 /// Comandos do app expostos ao front. Cada um vira as permissões `allow-<nome>`/`deny-<nome>`;
 /// as janelas só recebem as que estão em `capabilities/*.json`.
 const COMMANDS: &[&str] = &[
+    "replay_library",
+    "replay_import",
     "app_info",
     "auth_open_browser",
     "open_install_window",
