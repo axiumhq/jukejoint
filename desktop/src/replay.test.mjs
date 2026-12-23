@@ -47,3 +47,27 @@ test('support legacy positions and reject corrupt records', () => {
   assert.throws(() => parseFrames(text([...data, ['xyz', 120, 3, 3, 1, 1, 0]]), game));
   assert.throws(() => parseFrames(text([...data, ['xyz', 120, 1, 3, null, 0, 0]]), game));
 });
+
+import { advantage, inventoryAt, vitalsAt } from './replay.ts';
+
+test('seek through upgrades without keeping future items or stale economy samples', () => {
+  const { tracks } = parseFrames(
+    text([
+      ...data,
+      ['vital', 16, 1, 300, 600, 100, 2300, 4, 19],
+      ['vital', 16, 2, 450, 650, 250, 1900, 3, -1],
+      ['buy', 20, 1, 45],
+      ['buy', 32, 1, 52],
+      ['remove', 32, 1, 45],
+    ]),
+    game,
+  );
+  tracks[1].team = 3;
+  assert.equal(advantage(tracks, 16), 400);
+  assert.equal(advantage(tracks, 32), null);
+  assert.equal(vitalsAt(tracks[0], 20).ult, 19);
+  assert.deepEqual(inventoryAt(tracks[0], 32), [52]);
+  assert.deepEqual(inventoryAt(tracks[0], 31), [45]);
+  assert.deepEqual(inventoryAt(tracks[0], 10), []);
+  assert.throws(() => parseFrames(text([...data, ['vital', 16, 99, 300, 600, 100, 2200, 2, 3]]), game));
+});

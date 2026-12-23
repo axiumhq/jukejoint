@@ -108,14 +108,16 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
         let dest = root.join(s.id.to_string());
         if dest.exists() {
             let saved = read_summary(&dest)?;
-            // Only attach optional tactical data to the exact same export.
-            let extra = tmp.join("tactics.jsonl");
-            if extra.is_file()
-                && !dest.join("tactics.jsonl").exists()
-                && fs::read(tmp.join("summary.json")).map_err(|_| IO_ERROR)?
-                    == fs::read(dest.join("summary.json")).map_err(|_| IO_ERROR)?
+            // Only enrich a byte-compatible summary. Never replace the source replay.
+            if fs::read(tmp.join("summary.json")).map_err(|_| IO_ERROR)?
+                == fs::read(dest.join("summary.json")).map_err(|_| IO_ERROR)?
             {
-                fs::rename(extra, dest.join("tactics.jsonl")).map_err(|_| IO_ERROR)?;
+                for file in ["tactics.jsonl", "state.jsonl"] {
+                    let extra = tmp.join(file);
+                    if extra.is_file() && !dest.join(file).exists() {
+                        fs::rename(extra, dest.join(file)).map_err(|_| IO_ERROR)?;
+                    }
+                }
             }
             return Ok(saved);
         }
@@ -188,10 +190,14 @@ fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
         return Err(INVALID.into());
     }
     let mut bytes = Vec::new();
-    for (file, limit) in [("frames.jsonl", 64 << 20), ("tactics.jsonl", 4 << 20)] {
+    for (file, limit) in [
+        ("frames.jsonl", 64 << 20),
+        ("tactics.jsonl", 4 << 20),
+        ("state.jsonl", 64 << 20),
+    ] {
         let source = path.join(file);
-        if file == "tactics.jsonl" && !source.exists() {
-            break;
+        if file != "frames.jsonl" && !source.exists() {
+            continue;
         }
         let count = File::open(source)
             .map_err(|_| INVALID)?
@@ -257,14 +263,15 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let demo = PathBuf::from(std::env::var_os("JJ_TEST_DEMO").unwrap());
         let first = import(&dir, &demo).unwrap();
-        let tactics = dir.join(first.id.to_string()).join("tactics.jsonl");
-        if tactics.exists() {
-            fs::remove_file(&tactics).unwrap();
+        for file in ["tactics.jsonl", "state.jsonl"] {
+            fs::remove_file(dir.join(first.id.to_string()).join(file)).unwrap();
         }
         let legacy = load_frames(&dir, first.id).unwrap();
         let second = import(&dir, &demo).unwrap();
         let upgraded = load_frames(&dir, first.id).unwrap();
         assert!(upgraded.starts_with(&legacy) && upgraded.len() > legacy.len());
+        let lines = std::str::from_utf8(&upgraded).unwrap();
+        assert!(lines.contains("[\"vital\",") && lines.contains("[\"life\","));
         assert!(load_frames(&dir, first.id + 1).is_err());
         assert_eq!(first.id, second.id);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);

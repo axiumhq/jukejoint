@@ -11,10 +11,23 @@ export type Replay = {
 export type Point = { x: number; y: number };
 type Sample = Point & { tick: number; entity: number };
 export type Landmark = Point & { id: number; kind: string; team: number; end: number };
-export type Moment = { tick: number; slot: number; site?: Landmark };
+export type Trade = { id: number; removed: boolean };
+export type Moment = { tick: number; slot: number; site?: Landmark; trade?: Trade };
+export type Vital = {
+  tick: number;
+  hp: number;
+  max: number;
+  cash: number;
+  worth: number;
+  level: number;
+  ult: number;
+};
 export type Track = {
   slot: number;
   team: number;
+  hero: number;
+  vitals: Vital[];
+  trades: (Trade & { tick: number })[];
   samples: Sample[];
   life: { tick: number; alive: boolean }[];
 };
@@ -24,7 +37,10 @@ export function clock(seconds: number) {
 }
 
 export function parseFrames(text: string, game: Replay) {
-  const tracks: Track[] = game.heroes.map(([slot]) => ({
+  const tracks: Track[] = game.heroes.map(([slot, hero]) => ({
+    hero,
+    vitals: [],
+    trades: [],
     slot,
     team: slot <= 6 ? 2 : 3,
     samples: [],
@@ -33,13 +49,45 @@ export function parseFrames(text: string, game: Replay) {
   const sites = new Map<number, Landmark>();
   const routes = new Map<number, Landmark[]>();
   const events: Moment[] = [];
+  const transfers: Moment[] = [];
+  const locations: (Point & { kind: string })[] = [];
+  const camps = new Map<string, Point & { kind: string }>();
   const invalid = new Error('Dados de reprodução inválidos. Importe o arquivo novamente.');
   for (const line of text.split('\n')) {
     if (!line) continue;
-    const [kind, a, b, c, x, y, z] = JSON.parse(line);
+    const [kind, a, b, c, x, y, z, level, ult] = JSON.parse(line);
     if (![a, b].every(Number.isSafeInteger) || a < 0) throw invalid;
-    if (['xyz', 'life', 'death', 'down'].includes(kind) && a > game.ticks) throw invalid;
-    if (kind === 'death') {
+    if (
+      ['xyz', 'life', 'death', 'down', 'vital', 'buy', 'remove', 'mid', 'neutral', 'pickup'].includes(kind) &&
+      a > game.ticks
+    )
+      throw invalid;
+    if (kind === 'vital') {
+      const player = tracks[b - 1];
+      if (
+        !player ||
+        ![c, x, y, z, level, ult].every(Number.isSafeInteger) ||
+        x <= 0 ||
+        a <= (player.vitals.at(-1)?.tick ?? -1)
+      )
+        throw invalid;
+      player.vitals.push({ tick: a, hp: c, max: x, cash: y, worth: z, level, ult });
+    } else if (kind === 'buy' || kind === 'remove') {
+      const player = tracks[b - 1];
+      if (!player || !Number.isSafeInteger(c) || c <= 0 || a < (player.trades.at(-1)?.tick ?? -1))
+        throw invalid;
+      const trade = { id: c, removed: kind === 'remove' };
+      player.trades.push({ tick: a, ...trade });
+      transfers.push({ tick: a, slot: b, trade });
+    } else if (kind === 'neutral' || kind === 'mid' || kind === 'pickup') {
+      if (![c, x].every(Number.isFinite)) throw invalid;
+      const pt = { kind, x: c, y: x };
+      // Thin out nearby first sightings so a cluster of NPCs doesn't cover the map.
+      if (kind === 'neutral') {
+        const key = Math.round(c / 600) + ',' + Math.round(x / 600);
+        if (!camps.has(key)) camps.set(key, pt);
+      } else locations.push(pt);
+    } else if (kind === 'death') {
       if (b < 0 || b > 12) throw invalid;
       events.push({ tick: a, slot: b });
     } else if (kind === 'down') {
@@ -74,7 +122,15 @@ export function parseFrames(text: string, game: Replay) {
   if (tracks.some((t) => !t.samples.length)) throw invalid;
   for (const lane of routes.values()) lane.sort((a, b) => a.id - b.id);
   events.sort((a, b) => a.tick - b.tick);
-  return { tracks, events, routes: [...routes.values()], sites: [...sites.values()] };
+  locations.push(...camps.values());
+  const economy: { tick: number; delta: number }[] = [];
+  if (tracks.every((t) => t.vitals.length)) {
+    for (let tick = 16; tick <= game.ticks; tick += game.hz * 5) {
+      const delta = advantage(tracks, tick);
+      if (delta != null) economy.push({ tick, delta });
+    }
+  }
+  return { tracks, events, transfers, locations, economy, routes: [...routes.values()], sites: [...sites.values()] };
 }
 
 export type Scene = ReturnType<typeof parseFrames>;
@@ -106,4 +162,32 @@ export function position(track: Track, tick: number) {
 
 export function reviewStart(tick: number, hz: number) {
   return Math.max(0, tick - 8 * hz);
+}
+
+export function vitalsAt(track: Track, tick: number) {
+  const v = track.vitals[indexAt(track.vitals, tick)];
+  return v && tick - v.tick < 16 ? v : undefined;
+}
+
+export function inventoryAt(track: Track, tick: number) {
+  const owned: number[] = [];
+  for (const change of track.trades) {
+    if (change.tick > tick) break;
+    if (!change.removed) owned.push(change.id);
+    else {
+      const i = owned.indexOf(change.id);
+      if (i >= 0) owned.splice(i, 1);
+    }
+  }
+  return owned;
+}
+
+export function advantage(tracks: Track[], tick: number) {
+  let delta = 0;
+  for (const t of tracks) {
+    const v = vitalsAt(t, tick);
+    if (!v || (t.team !== 2 && t.team !== 3)) return null;
+    delta += t.team === 2 ? v.worth : -v.worth;
+  }
+  return delta;
 }
