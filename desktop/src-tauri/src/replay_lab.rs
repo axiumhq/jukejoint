@@ -1,4 +1,4 @@
-//! Standalone Linux development window. No engine, network or Steam login.
+//! Standalone development window for Linux and Windows debug builds. No engine, network or Steam login.
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
@@ -69,7 +69,13 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
     }
     let root =
         PathBuf::from(std::env::var_os("JJ_READER").ok_or("Configure JJ_READER para importar.")?);
-    let mut child = Command::new(root.join("runtime/bin/java"))
+    let mut java = Command::new(root.join("runtime/bin/java"));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        java.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = java
         .args(["-XX:+UseSerialGC", "-Xmx384m", "-cp"])
         .arg(std::env::join_paths([root.join("lib"), root.join("lib/*")]).map_err(|_| IO_ERROR)?)
         .arg("Replay")
@@ -153,34 +159,85 @@ fn replay_library(state: tauri::State<Library>) -> Result<(Vec<Summary>, bool)> 
     Ok((items, state.1.lock().unwrap().is_some()))
 }
 
+#[cfg(not(windows))]
+fn pick(_owner: isize) -> Result<Option<PathBuf>> {
+    let picker = Command::new("zenity")
+        .args([
+            "--file-selection",
+            "--title=Importar replay",
+            "--file-filter=Deadlock | *.dem *.DEM",
+        ])
+        .output()
+        .map_err(|_| "Instale o Zenity para selecionar um arquivo.")?;
+    if picker.status.code() == Some(1) {
+        return Ok(None);
+    }
+    if !picker.status.success() {
+        return Err("Falha ao abrir o seletor.".into());
+    }
+    Ok(Some(PathBuf::from(
+        String::from_utf8(picker.stdout)
+            .map_err(|_| INVALID)?
+            .trim_end_matches('\n'),
+    )))
+}
+
+/// System file dialog, modal to the replay window. The owner is a raw HWND.
+#[cfg(windows)]
+fn pick(owner: isize) -> Result<Option<PathBuf>> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        CommDlgExtendedError, GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY,
+        OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+    };
+    let wide = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+    let title = wide("Importar replay\0");
+    let filter = wide("Replay do Deadlock (*.dem)\0*.dem\0\0");
+    let mut file = vec![0u16; 32_768];
+    // SAFETY: every field is valid when zeroed, and the buffers outlive the call.
+    let mut dialog: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+    dialog.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+    dialog.hwndOwner = owner as _;
+    dialog.lpstrFilter = filter.as_ptr();
+    dialog.lpstrFile = file.as_mut_ptr();
+    dialog.nMaxFile = file.len() as u32;
+    dialog.lpstrTitle = title.as_ptr();
+    dialog.Flags =
+        OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+    if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
+        // Zero means that the user closed the dialog.
+        return match unsafe { CommDlgExtendedError() } {
+            0 => Ok(None),
+            _ => Err("Falha ao abrir o seletor.".into()),
+        };
+    }
+    let end = file.iter().position(|&c| c == 0).unwrap_or(file.len());
+    Ok(Some(PathBuf::from(std::ffi::OsString::from_wide(
+        &file[..end],
+    ))))
+}
+
 #[tauri::command]
-async fn replay_import(state: tauri::State<'_, Library>) -> Result<Option<Summary>> {
+async fn replay_import(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Library>,
+) -> Result<Option<Summary>> {
+    #[cfg(windows)]
+    let owner = window.hwnd().map_or(0, |h| h.0 as isize);
+    #[cfg(not(windows))]
+    let owner = {
+        let _ = window;
+        0
+    };
     let root = state.0.clone();
     let path = state.1.lock().unwrap().take();
     tauri::async_runtime::spawn_blocking(move || {
         let source = match path {
             Some(file) => file,
-            None => {
-                let picker = Command::new("zenity")
-                    .args([
-                        "--file-selection",
-                        "--title=Importar replay",
-                        "--file-filter=Deadlock | *.dem *.DEM",
-                    ])
-                    .output()
-                    .map_err(|_| "Instale o Zenity para selecionar um arquivo.")?;
-                if picker.status.code() == Some(1) {
-                    return Ok(None);
-                }
-                if !picker.status.success() {
-                    return Err("Falha ao abrir o seletor.".into());
-                }
-                PathBuf::from(
-                    String::from_utf8(picker.stdout)
-                        .map_err(|_| INVALID)?
-                        .trim_end_matches('\n'),
-                )
-            }
+            None => match pick(owner)? {
+                Some(file) => file,
+                None => return Ok(None),
+            },
         };
         import(&root, &source).map(Some)
     })

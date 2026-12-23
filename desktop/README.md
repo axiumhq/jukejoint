@@ -305,9 +305,11 @@ seguintes atualizam pelo próprio app.
   (`progress.rs`) e o "dentro" de quem hospeda sai de `host.joined`; nada disso rodou contra o
   Deadlock.
 
-## Laboratório de replays no Linux
+## Laboratório de replays
 
 Build de desenvolvimento isolado para a importação de partidas normais. Não inicia o motor de lobbies, o atualizador ou o login. Usa WebKitGTK 4.1, Zenity e um leitor local separado. Após instalar as dependências de front do site e do desktop com npm ci, exporte JJ_READER apontando para o pacote do leitor e execute, na pasta desktop, `./scripts/replay-linux.sh`. Um caminho .dem opcional inicia a importação diretamente.
+
+No Windows, usa o WebView2 e o seletor de arquivos do sistema. Gere o leitor com `build-windows.ps1`, defina `$env:JJ_READER` e execute, na pasta desktop, `powershell -ExecutionPolicy Bypass -File scripts\replay-windows.ps1`. A janela só existe no build de desenvolvimento. O exe publicado ignora `--replays`. Caminhos com acentos funcionam, mas o leitor recusa caracteres fora da página de código do Windows, como japonês em um sistema em português.
 
 O leitor roda em processo separado, com limite de 180 segundos. Use somente arquivos de origem confiável. O teste aceita DEM descompactado até 1,5 GB. O desktop guarda resumo e frames no diretório local do usuário, em replay-lab-v1, por ID de partida. Reimportar não substitui o registro. Não há separação por conta Steam neste laboratório. Para o teste com dados externos, configure JJ_TEST_DEMO e, opcionalmente, JJ_TEST_BAD_DEMO e execute `CARGO_PROFILE_DEV_DEBUG=0 cargo test --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol --lib import_twice_and_reopen -- --ignored`.
 

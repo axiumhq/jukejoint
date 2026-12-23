@@ -4,7 +4,8 @@
 
 pub mod auth;
 mod commands;
-#[cfg(target_os = "linux")]
+// Só no build de desenvolvimento: o exe publicado no Windows não traz o laboratório.
+#[cfg(any(target_os = "linux", all(windows, debug_assertions)))]
 mod replay_lab;
 pub mod deeplink;
 pub mod engine;
@@ -62,7 +63,7 @@ pub struct AppState {
 struct PendingLinks(Mutex<Vec<String>>);
 
 pub fn run() {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", all(windows, debug_assertions)))]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--replays")) {
         return replay_lab::run();
     }
