@@ -14,6 +14,7 @@ use std::{fs, path::Path};
 /// as janelas só recebem as que estão em `capabilities/*.json`.
 const COMMANDS: &[&str] = &[
     "replay_library",
+    "replay_frames",
     "replay_import",
     "app_info",
     "auth_open_browser",

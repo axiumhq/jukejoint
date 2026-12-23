@@ -1,0 +1,412 @@
+import { memo, useEffect, useMemo, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { heroes } from './heroes';
+import {
+  clock,
+  parseFrames,
+  position,
+  reviewStart,
+  type Scene,
+  type Point,
+  type Replay,
+  type Moment,
+} from './replay';
+
+const color = (team: number) => (team === 2 ? '#ffc479' : team === 3 ? '#7adbd5' : '#cac0ab');
+const side = (team: number) => (team === 2 ? 'Âmbar' : 'Safira');
+const place: Record<string, string> = {
+  guardian: 'Guardião',
+  walker: 'Walker',
+  base: 'Base',
+  patron: 'Patrono',
+  shop: 'Loja',
+};
+const xy = (p: Point) => [500 + p.x / 23, 500 - p.y / 23] as const;
+
+const Terrain = memo(function Terrain({ scene }: { scene: Scene }) {
+  return (
+    <>
+      <defs>
+        <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
+          <path d="M 50 0 H 0 V 50" fill="none" stroke="#ffffff" strokeOpacity=".065" strokeWidth="2" />
+        </pattern>
+        <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor="#173534" />
+          <stop offset=".46" stopColor="#1d2425" />
+          <stop offset=".54" stopColor="#232423" />
+          <stop offset="1" stopColor="#392d22" />
+        </linearGradient>
+      </defs>
+      <rect width="1000" height="1000" fill="url(#field)" />
+      <rect width="1000" height="1000" fill="url(#grid)" />
+      <path
+        d="M0 500H1000 M500 0V1000"
+        stroke="#ccc"
+        strokeOpacity=".18"
+        strokeWidth="2"
+        strokeDasharray="10 8"
+      />
+      {[2, 3].map((team) => (
+        <circle
+          key={team}
+          cx={team === 2 ? 445 : 555}
+          cy={team === 2 ? 890 : 110}
+          r="105"
+          fill={color(team)}
+          opacity=".07"
+          stroke={color(team)}
+          strokeWidth="4"
+        />
+      ))}
+      {scene.routes.map((lane, i) => (
+        <g key={i} strokeLinejoin="round" fill="none">
+          {[40, 32, 4].map((w) => (
+            <polyline
+              key={w}
+              points={lane.map((p) => xy(p).join(',')).join(' ')}
+              stroke={w === 40 ? '#141717' : w === 32 ? '#42433e' : '#a59d88'}
+              strokeWidth={w}
+              strokeDasharray={w === 4 ? '9 8' : undefined}
+            />
+          ))}
+        </g>
+      ))}
+    </>
+  );
+});
+
+function MapView({
+  scene,
+  tick,
+  focus,
+  follow,
+}: {
+  scene: Scene;
+  tick: number;
+  focus: number;
+  follow: (slot: number) => void;
+}) {
+  const players = scene.tracks.map((t) => ({ ...t, pos: position(t, tick) }));
+  const center = players[focus - 1]?.pos;
+  const span = center ? 470 : 1000;
+  const [cx, cy] = center ? xy(center) : [500, 500];
+  const origin = (v: number) => Math.max(0, Math.min(1000 - span, v - span / 2));
+  const scale = span / 1000;
+  const drawn: [number, number][] = [];
+  return (
+    <svg
+      role="group"
+      aria-label="Mapa tático da gravação"
+      viewBox={`${origin(cx)} ${origin(cy)} ${span} ${span}`}
+    >
+      <Terrain scene={scene} />
+      {scene.sites.map((s) => {
+        const [x, y] = xy(s);
+        const r = s.kind === 'patron' ? 21 : s.kind === 'walker' ? 16 : s.kind === 'guardian' ? 12 : 8;
+        return (
+          <g key={s.id} transform={`translate(${x} ${y})`} opacity={tick >= s.end ? 0.18 : 1}>
+            <title>
+              {place[s.kind]} {s.team < 4 && side(s.team)}
+            </title>
+            {s.kind === 'shop' ? (
+              <circle r={r} stroke="#b3b7a8" strokeWidth="3" fill="#263836" />
+            ) : (
+              <rect
+                width={r * 2}
+                height={r * 2}
+                x={-r}
+                y={-r}
+                rx="3"
+                transform="rotate(45)"
+                fill="#222422"
+                strokeWidth="4"
+                stroke={color(s.team)}
+              />
+            )}
+          </g>
+        );
+      })}
+      {players.map((t) => {
+        if (!t.pos?.alive) return null;
+        const pts = [xy(t.pos)];
+        for (let i = 1; i <= 12; i++) {
+          const p = position(t, tick - i * 16);
+          if (!p?.alive) break;
+          const q = xy(p),
+            prev = pts.at(-1)!;
+          if (Math.hypot(q[0] - prev[0], q[1] - prev[1]) > 48) break;
+          pts.push(q);
+        }
+        return (
+          <polyline
+            key={t.slot}
+            points={pts.map((q) => q.join(',')).join(' ')}
+            fill="none"
+            stroke={color(t.team)}
+            strokeWidth={scale * 6}
+            opacity=".58"
+          />
+        );
+      })}
+      {players.map(({ slot, team, pos }) => {
+        if (!pos) return null;
+        const [x, y] = xy(pos);
+        let u = x,
+          v = y;
+        // Offset overlapping labels only. The small anchor always marks the original coordinates.
+        for (let i = 1; i < 60 && drawn.some(([a, b]) => Math.hypot(u - a, v - b) < scale * 45); i++) {
+          u = x + scale * Math.cos(2.4 * i) * 19 * Math.sqrt(i);
+          v = y + scale * Math.sin(2.4 * i) * 19 * Math.sqrt(i);
+        }
+        const anchorVisible = !drawn.some(([a, b]) => Math.hypot(x - a, y - b) < scale * 23);
+        drawn.push([u, v]);
+        return (
+          <g key={slot} className="player-pin" onClick={() => follow(slot)}>
+            {anchorVisible && u !== x && (
+              <>
+                <circle cx={x} cy={y} r={5 * scale} fill={color(team)} />
+                <line x1={x} y1={y} x2={u} y2={v} stroke={color(team)} strokeWidth={scale * 2} />
+              </>
+            )}
+            <g transform={`translate(${u} ${v}) scale(${scale})`}>
+              {slot === focus && <circle r="28" fill="none" stroke="white" strokeWidth="3" />}
+              <circle
+                r="21"
+                fill={pos.alive ? color(team) : '#231e1b'}
+                stroke={pos.alive ? '#131516' : color(team)}
+                strokeWidth="3"
+              />
+              <text
+                textAnchor="middle"
+                y="8"
+                fontSize="23"
+                fontWeight="800"
+                fill={pos.alive ? '#16191a' : color(team)}
+              >
+                {slot}
+              </text>
+            </g>
+          </g>
+        );
+      })}
+      {scene.events
+        .filter((e) => tick >= e.tick && tick < e.tick + 128)
+        .map((e, i) => {
+          const p = e.site ?? (e.slot ? position(scene.tracks[e.slot - 1]!, e.tick) : null);
+          if (!p) return null;
+          const [x, y] = xy(p);
+          return (
+            <circle
+              key={i}
+              cx={x}
+              cy={y}
+              r={(27 + (tick - e.tick) / 4) * scale}
+              fill="none"
+              stroke="#ff806b"
+              strokeWidth={scale * 5}
+              opacity={1 - (tick - e.tick) / 128}
+              pointerEvents="none"
+            />
+          );
+        })}
+    </svg>
+  );
+}
+
+function Player({ scene, game }: { scene: Scene; game: Replay }) {
+  const [tick, seek] = useState(Math.min(game.ticks, Math.max(16, reviewStart(game.deaths[0] ?? 0, game.hz))));
+  const [playing, play] = useState(false);
+  const [speed, rate] = useState(1);
+  const [focus, setFocus] = useState(0);
+  const [filter, setFilter] = useState('all');
+  const [review, mark] = useState<Moment>();
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLSelectElement
+      )
+        return;
+      if (event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        if (!event.repeat) play((p) => !p);
+      }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const dt = (event.key === 'ArrowLeft' ? -1 : 1) * game.hz * 10;
+        seek((t) => Math.max(0, Math.min(game.ticks, t + dt)));
+      }
+      if (event.key === 'Escape') setFocus(0);
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [game]);
+  const name = (slot: number) => {
+    const id = game.heroes[slot - 1]?.[1];
+    return id ? (heroes[id] ?? 'Herói #' + id) : 'Desconhecido';
+  };
+  const follow = (slot: number) => setFocus((f) => (f === slot ? 0 : slot));
+  const title = (e: Moment) => (e.site ? place[e.site.kind] + ' · ' + side(e.site.team) : name(e.slot));
+  const events = useMemo(
+    () =>
+      scene.events.filter(
+        (e) =>
+          filter === 'all' ||
+          (filter === 'sites' ? !!e.site : filter === 'deaths' ? !e.site : e.slot === focus),
+      ),
+    [scene, filter, focus],
+  );
+  const jump = (n: number) => seek(Math.max(0, Math.min(game.ticks, n)));
+  const toggle = () => {
+    if (tick >= game.ticks) seek(0);
+    play((p) => !p);
+  };
+  function reviewMoment(e: Moment) {
+    mark(e);
+    seek(reviewStart(e.tick, game.hz));
+    setFocus(e.slot);
+    play(true);
+  }
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now(),
+      frame = 0;
+    function advance(now: number) {
+      const elapsed = Math.max(0, now - last);
+      if (elapsed >= 30) {
+        last = now;
+        seek((t) => Math.min(game.ticks, t + (elapsed * game.hz * speed) / 1000));
+      }
+      frame = requestAnimationFrame(advance);
+    }
+    frame = requestAnimationFrame(advance);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, speed, game]);
+  useEffect(() => {
+    if (tick >= game.ticks) play(false);
+  }, [tick, game.ticks]);
+  useEffect(() => {
+    if (!focus && filter === 'player') setFilter('all');
+  }, [focus, filter]);
+  return (
+    <>
+      {!scene.routes.length && <p>Reimporte o .dem para incluir rotas, estruturas e estados de vida.</p>}
+      <div className="tactical">
+        <aside className="teams">
+          {[2, 3].map((team) => (
+            <div key={team}>
+              <h3 style={{ color: color(team) }}>
+                {side(team)} <span>Mortes</span>
+              </h3>
+              {scene.tracks
+                .filter((t) => t.team === team)
+                .map((t) => (
+                  <button key={t.slot} onClick={() => follow(t.slot)} aria-pressed={focus === t.slot}>
+                    <b style={{ color: color(team) }}>{t.slot}</b>
+                    <span className={position(t, tick)?.alive === false ? 'dead' : ''}>{name(t.slot)}</span>
+                    <em>{game.deathCounts[t.slot]}</em>
+                  </button>
+                ))}
+            </div>
+          ))}
+        </aside>
+        <section className="tacmap">
+          <MapView scene={scene} tick={tick} focus={focus} follow={follow} />
+          <button onClick={() => setFocus(0)} disabled={!focus}>
+            {focus ? name(focus) + ' · Voltar ao mapa' : 'Visão geral'}
+          </button>
+          <small>Visão do replay</small>
+        </section>
+        <aside className="moments">
+          <select aria-label="Filtrar eventos" value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="all">Eventos ({scene.events.length})</option>
+            <option value="deaths">Mortes ({game.deaths.length})</option>
+            <option value="sites">Estruturas</option>
+            {focus > 0 && <option value="player">Mortes de {name(focus)}</option>}
+          </select>
+          <small>Rever 8 s antes</small>
+          <div>
+            {events.map((e, i) => (
+              <button key={i} aria-pressed={review === e} onClick={() => reviewMoment(e)}>
+                <time>{clock(e.tick / game.hz)}</time>
+                <b style={{ color: color(e.site?.team ?? scene.tracks[e.slot - 1]?.team ?? 0) }}>
+                  {e.site ? '◆' : '×'}
+                </b>
+                {title(e)}
+              </button>
+            ))}
+            {!events.length && <p>Sem eventos.</p>}
+          </div>
+        </aside>
+      </div>
+      <div className="transport">
+        <div className="timeline">
+          {scene.events.map((e, i) => (
+            <button
+              key={i}
+              style={{ left: (100 * e.tick) / game.ticks + '%' }}
+              className={e.site ? 'objective' : ''}
+              title={clock(e.tick / game.hz) + ' · ' + title(e)}
+              tabIndex={-1}
+              onClick={() => reviewMoment(e)}
+            />
+          ))}
+          <i style={{ left: (100 * tick) / game.ticks + '%' }} />
+        </div>
+        <input
+          type="range"
+          aria-label="Tempo de gravação"
+          min={0}
+          max={game.ticks}
+          step={1}
+          value={Math.round(tick)}
+          onChange={(e) => jump(+e.target.value)}
+        />
+        <div className="controls">
+          <button onClick={() => jump(tick - game.hz * 10)}>−10 s</button>
+          <button className="primary" onClick={toggle}>
+            {playing ? 'Pausar' : 'Reproduzir'}
+          </button>
+          <button onClick={() => jump(tick + game.hz * 10)}>+10 s</button>
+          <strong>
+            {clock(tick / game.hz)} / {clock(game.ticks / game.hz)}
+          </strong>
+          <span>
+            {review && Math.abs(review.tick - tick) < 9 * game.hz
+              ? title(review) + ' · ' + clock(review.tick / game.hz)
+              : '◆ Estrutura   × Morte'}
+          </span>
+          <select aria-label="Velocidade" value={speed} onChange={(e) => rate(+e.target.value)}>
+            {[0.25, 0.5, 1, 2, 4, 8].map((n) => (
+              <option key={n} value={n}>
+                {n}×
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function Tactical({ game }: { game: Replay }) {
+  const [scene, setScene] = useState<Scene>();
+  const [error, fail] = useState('');
+  useEffect(() => {
+    let active = true;
+    invoke<ArrayBuffer>('replay_frames', { id: game.match })
+      .then((bytes) => {
+        if (active) setScene(parseFrames(new TextDecoder().decode(bytes), game));
+      })
+      .catch((e) => {
+        if (active) fail(String(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [game]);
+  return scene ? <Player scene={scene} game={game} /> : <p role="status">{error || 'Lendo posições…'}</p>;
+}

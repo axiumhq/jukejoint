@@ -107,7 +107,17 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
     let result = convert(source, &tmp).and_then(|s| {
         let dest = root.join(s.id.to_string());
         if dest.exists() {
-            return read_summary(&dest);
+            let saved = read_summary(&dest)?;
+            // Only attach optional tactical data to the exact same export.
+            let extra = tmp.join("tactics.jsonl");
+            if extra.is_file()
+                && !dest.join("tactics.jsonl").exists()
+                && fs::read(tmp.join("summary.json")).map_err(|_| IO_ERROR)?
+                    == fs::read(dest.join("summary.json")).map_err(|_| IO_ERROR)?
+            {
+                fs::rename(extra, dest.join("tactics.jsonl")).map_err(|_| IO_ERROR)?;
+            }
+            return Ok(saved);
         }
         fs::rename(&tmp, dest).map_err(|_| IO_ERROR)?;
         Ok(s)
@@ -172,6 +182,40 @@ async fn replay_import(state: tauri::State<'_, Library>) -> Result<Option<Summar
     .map_err(|_| IO_ERROR)?
 }
 
+fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
+    let path = dir.join(id.to_string());
+    if read_summary(&path)?.id != id {
+        return Err(INVALID.into());
+    }
+    let mut bytes = Vec::new();
+    for (file, limit) in [("frames.jsonl", 64 << 20), ("tactics.jsonl", 4 << 20)] {
+        let source = path.join(file);
+        if file == "tactics.jsonl" && !source.exists() {
+            break;
+        }
+        let count = File::open(source)
+            .map_err(|_| INVALID)?
+            .take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| INVALID)?;
+        if count as u64 > limit {
+            return Err(INVALID.into());
+        }
+        bytes.push(b'\n');
+    }
+    Ok(bytes)
+}
+
+#[tauri::command]
+async fn replay_frames(state: tauri::State<'_, Library>, id: u64) -> Result<tauri::ipc::Response> {
+    let root = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        load_frames(&root, id).map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|_| IO_ERROR)?
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -181,13 +225,17 @@ pub fn run() {
             ));
             WebviewWindowBuilder::new(app, "replays", WebviewUrl::App("_app/index.html".into()))
                 .title("Replays · Jukejoint")
-                .inner_size(940., 680.)
-                .min_inner_size(620., 480.)
+                .inner_size(1190., 850.)
+                .min_inner_size(830., 650.)
                 .background_color(crate::WINDOW_BG)
                 .build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![replay_library, replay_import])
+        .invoke_handler(tauri::generate_handler![
+            replay_library,
+            replay_frames,
+            replay_import
+        ])
         .run(tauri::generate_context!())
         .expect("Falha ao abrir o laboratório");
 }
@@ -209,7 +257,15 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let demo = PathBuf::from(std::env::var_os("JJ_TEST_DEMO").unwrap());
         let first = import(&dir, &demo).unwrap();
+        let tactics = dir.join(first.id.to_string()).join("tactics.jsonl");
+        if tactics.exists() {
+            fs::remove_file(&tactics).unwrap();
+        }
+        let legacy = load_frames(&dir, first.id).unwrap();
         let second = import(&dir, &demo).unwrap();
+        let upgraded = load_frames(&dir, first.id).unwrap();
+        assert!(upgraded.starts_with(&legacy) && upgraded.len() > legacy.len());
+        assert!(load_frames(&dir, first.id + 1).is_err());
         assert_eq!(first.id, second.id);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         let stored = read_summary(&dir.join(first.id.to_string())).unwrap();

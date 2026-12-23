@@ -1,21 +1,263 @@
-.replay-lab { margin: auto; max-width: 1040px; padding: clamp(20px, 4vw, 48px); font-variant-numeric: tabular-nums; }
-.replay-lab header, .replay-lab .match, .replay-lab .events > div { display: flex; align-items: center; justify-content: space-between; }
-.replay-lab small, .replay-lab th { text-transform: uppercase; font-size: 11px; letter-spacing: .12em; color: var(--tx-2); }
-.replay-lab small { color: var(--acc); }
-.replay-lab h1 { font-size: 36px; letter-spacing: -.04em; margin: 2px 0; }
-.replay-lab h2 { font-size: 20px; margin: 0; }
-.replay-lab button, .replay-lab select { cursor: pointer; border: 1px solid var(--s4); border-radius: 6px; padding: 10px 14px; background: var(--s2); color: var(--tx); }
-.replay-lab button { background: var(--acc); color: var(--acc-ink); font-weight: 650; }
-.replay-lab button:hover { background: var(--acc-hi); }
-.replay-lab progress { width: 100%; accent-color: var(--acc); }
-.replay-lab .match, .replay-lab .events > div, .replay-lab p { margin: 16px 0; color: var(--tx-2); font-size: 14px; }
-.replay-lab .empty { text-align: center; padding: 10vh 0; }
-.replay-lab .events { background: var(--s2); padding: 18px 22px 1px; border-radius: 8px; }
-.replay-lab .ruler { height: 34px; position: relative; border-bottom: 1px solid var(--s4); }
-.replay-lab .ruler i { position: absolute; width: 2px; bottom: 0; height: 80%; background: var(--acc); opacity: .8; }
-.replay-lab .lineup { display: grid; grid-template-columns: 1fr 1fr; gap: 5%; margin-top: 20px; }
-.replay-lab table { border-collapse: collapse; text-align: left; }
-.replay-lab :is(td, th) { padding: 9px 4px; border-bottom: 1px solid var(--s4); }
-.replay-lab td:first-child { width: 20%; color: var(--tx-3); }
-.replay-lab :is(td, th):last-child { text-align: right; }
-.replay-lab [role=alert] { color: var(--warn); }
+.replay-lab {
+  margin: auto;
+  max-width: 1420px;
+  padding: 20px 28px;
+  font-variant-numeric: tabular-nums;
+}
+.replay-lab header,
+.replay-lab .match,
+.replay-lab h3,
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.replay-lab small,
+.replay-lab h3 {
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--acc);
+}
+.replay-lab h1 {
+  font-size: 29px;
+  letter-spacing: -0.04em;
+  margin: 4px 0 0;
+}
+.replay-lab button,
+.replay-lab select {
+  cursor: pointer;
+  border: 1px solid var(--s4);
+  border-radius: 6px;
+  padding: 9px 12px;
+  background: var(--s2);
+  color: var(--tx);
+  font-size: 14px;
+}
+.replay-lab button:hover,
+.replay-lab button[aria-pressed='true'] {
+  background: var(--s4);
+}
+.replay-lab header button,
+.replay-lab button.primary {
+  background: var(--acc);
+  color: var(--acc-ink);
+  font-weight: 650;
+}
+.replay-lab header button:hover,
+.replay-lab button.primary:hover {
+  background: var(--acc-hi);
+}
+.replay-lab progress {
+  width: 100%;
+  accent-color: var(--acc);
+}
+.replay-lab .match,
+.replay-lab p {
+  margin: 10px 0;
+  color: var(--tx-2);
+  font-size: 14px;
+}
+.replay-lab .match select {
+  margin-left: 6px;
+  padding: 5px 8px;
+}
+.replay-lab .empty {
+  text-align: center;
+  padding: 10vh 0;
+}
+.replay-lab [role='alert'] {
+  color: var(--warn);
+}
+.tactical {
+  display: grid;
+  grid-template-columns: minmax(178px, 1fr) minmax(365px, min(100vh - 280px, 100% - 410px)) minmax(206px, 1fr);
+  gap: 14px;
+  height: max(390px, min(100vh - 280px, 100vw - 466px));
+}
+.tactical aside {
+  min-height: 0;
+  background: var(--s1);
+  border-radius: 10px;
+  padding: 10px;
+}
+.teams {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 8px;
+  overflow: auto;
+}
+.teams > div {
+  display: grid;
+  grid-template-rows: auto repeat(6, 1fr);
+}
+.teams h3 {
+  margin: 5px 6px 7px;
+}
+.teams h3 span {
+  font-size: 10px;
+  color: var(--tx-3);
+}
+.teams button,
+.moments button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  padding: 3px 6px;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  width: 100%;
+}
+.teams b {
+  width: 1.5em;
+  text-align: center;
+}
+.teams em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--tx-2);
+}
+.teams .dead {
+  text-decoration: line-through;
+  color: var(--tx-3);
+}
+.tacmap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #151918;
+  border-radius: 10px;
+}
+.tacmap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+.tacmap button,
+.tacmap small {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  background: #101212cf;
+  color: #ebe4d7;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.tacmap button:disabled {
+  cursor: default;
+  pointer-events: none;
+}
+.tacmap small {
+  top: auto;
+  bottom: 10px;
+  font-size: 9px;
+  color: #bdb8ac;
+}
+.player-pin {
+  cursor: pointer;
+}
+.player-pin:hover circle {
+  stroke: white;
+}
+.moments {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.moments > div {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.moments button {
+  min-height: 33px;
+  font-size: 13px;
+}
+.moments time {
+  color: var(--tx-3);
+  min-width: 38px;
+}
+.moments small {
+  padding-left: 6px;
+  color: var(--tx-3);
+  font-size: 10px;
+}
+.transport {
+  margin-top: 12px;
+  background: var(--s1);
+  padding: 10px 16px 12px;
+  border-radius: 10px;
+}
+.transport .timeline {
+  position: relative;
+  height: 24px;
+  margin: 0 8px;
+}
+.transport .timeline button {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  height: 22px;
+  padding: 0;
+  width: 6px;
+  border: 0;
+  background: linear-gradient(90deg, transparent 2px, var(--tx-3) 2px 4px, transparent 4px);
+}
+.transport .timeline button.objective {
+  background: var(--acc);
+  height: 24px;
+  border-radius: 2px;
+  z-index: 1;
+}
+.transport .timeline button:hover {
+  background: white;
+  z-index: 2;
+}
+.timeline i {
+  position: absolute;
+  height: 31px;
+  background: white;
+  width: 2px;
+  pointer-events: none;
+  z-index: 3;
+}
+.transport input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--acc);
+  cursor: pointer;
+}
+.controls {
+  justify-content: flex-start;
+  margin-top: 5px;
+}
+.controls .primary {
+  min-width: 105px;
+}
+.controls strong {
+  font-size: 14px;
+}
+.controls span {
+  margin-left: auto;
+  color: var(--tx-2);
+  font-size: 13px;
+  white-space: pre;
+}
+@media (max-height: 720px), (max-width: 940px) {
+  .replay-lab {
+    padding: 10px 14px;
+  }
+  .replay-lab h1 {
+    font-size: 22px;
+  }
+  .tactical {
+    height: max(370px, min(100vh - 239px, 100vw - 435px));
+  }
+  .teams button {
+    font-size: 13px;
+  }
+}
