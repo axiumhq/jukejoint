@@ -261,3 +261,123 @@
     font-size: 13px;
   }
 }
+.teams button {
+  gap: 5px;
+  min-width: 0;
+}
+.teams .portrait,
+.details img {
+  width: 27px;
+  height: 27px;
+  object-fit: contain;
+}
+.portrait.dead {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.player-info {
+  flex: 1;
+  min-width: 0;
+}
+.player-info span,
+.controls span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.player-info meter {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin-top: 3px;
+  appearance: none;
+  background: #393e3a;
+  border: none;
+}
+.player-info meter::-webkit-meter-bar {
+  background: #393e3a;
+  border: none;
+}
+.player-info meter::-webkit-meter-optimum-value {
+  background: #90cb93;
+}
+.moments > section {
+  flex: none;
+  border-bottom: 1px solid #ffffff20;
+  padding: 4px 5px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.moments section small {
+  padding: 0;
+  font-size: 12px;
+}
+.economy strong {
+  display: block;
+  margin: 4px 0;
+}
+.economy svg {
+  display: block;
+  width: 100%;
+  height: 66px;
+  cursor: crosshair;
+}
+.details .hero {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+}
+.details .hero small {
+  margin-left: auto;
+}
+.details dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 9px 0;
+}
+.details dt {
+  font-size: 11px;
+  color: var(--tx-3);
+}
+.details dd {
+  font-size: 12px;
+  margin: 2px 0 0;
+}
+.inventory {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  max-height: 100px;
+  overflow: auto;
+}
+.inventory span {
+  display: grid;
+  place-items: center;
+  background: #ffffff0c;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.inventory img {
+  max-width: 100%;
+}
+.inventory small {
+  grid-column: 1/-1;
+}
+.moments select {
+  min-width: 0;
+  max-width: 100%;
+}
+.transport .timeline button.trade {
+  opacity: 0.72;
+}
+@media (max-height: 760px) {
+  .teams .portrait {
+    width: 21px;
+    height: 21px;
+  }
+  .teams button {
+    padding-block: 1px;
+  }
+}

@@ -1,8 +1,10 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { MatchPanel, MapReferences, RosterEntry, itemName } from './MatchPanel';
 import { heroes } from './heroes';
 import {
   clock,
+  vitalsAt,
   parseFrames,
   position,
   reviewStart,
@@ -100,6 +102,7 @@ function MapView({
       viewBox={`${origin(cx)} ${origin(cy)} ${span} ${span}`}
     >
       <Terrain scene={scene} />
+      <MapReferences scene={scene} />
       {scene.sites.map((s) => {
         const [x, y] = xy(s);
         const r = s.kind === 'patron' ? 21 : s.kind === 'walker' ? 16 : s.kind === 'guardian' ? 12 : 8;
@@ -151,6 +154,7 @@ function MapView({
       {players.map(({ slot, team, pos }) => {
         if (!pos) return null;
         const [x, y] = xy(pos);
+        const stats = vitalsAt(scene.tracks[slot - 1]!, tick);
         let u = x,
           v = y;
         // Offset overlapping labels only. The small anchor always marks the original coordinates.
@@ -169,6 +173,18 @@ function MapView({
               </>
             )}
             <g transform={`translate(${u} ${v}) scale(${scale})`}>
+              {stats && pos.alive && (
+                <g pointerEvents="none">
+                  <rect x="-23" y="-34" width="46" height="8" rx="2" fill="#101312" />
+                  <rect
+                    x="-21"
+                    y="-32"
+                    width={42 * Math.min(1, Math.max(0, stats.hp / stats.max))}
+                    height="4"
+                    fill="#abd989"
+                  />
+                </g>
+              )}
               {slot === focus && <circle r="28" fill="none" stroke="white" strokeWidth="3" />}
               <circle
                 r="21"
@@ -249,16 +265,20 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
     return id ? (heroes[id] ?? 'Herói #' + id) : 'Desconhecido';
   };
   const follow = (slot: number) => setFocus((f) => (f === slot ? 0 : slot));
-  const title = (e: Moment) => (e.site ? place[e.site.kind] + ' · ' + side(e.site.team) : name(e.slot));
-  const events = useMemo(
-    () =>
-      scene.events.filter(
-        (e) =>
-          filter === 'all' ||
-          (filter === 'sites' ? !!e.site : filter === 'deaths' ? !e.site : e.slot === focus),
-      ),
-    [scene, filter, focus],
-  );
+  const title = (e: Moment) =>
+    e.trade
+      ? name(e.slot) + ' · ' + itemName(e.trade.id)
+      : e.site
+        ? place[e.site.kind] + ' · ' + side(e.site.team)
+        : name(e.slot);
+  const events = useMemo(() => {
+    if (filter === 'trades') return scene.transfers.filter((e) => !focus || e.slot === focus);
+    return scene.events.filter(
+      (e) =>
+        filter === 'all' || (filter === 'sites' ? !!e.site : filter === 'deaths' ? !e.site : e.slot === focus),
+    );
+  }, [scene, filter, focus]);
+  const enriched = scene.tracks.some((t) => t.vitals.length > 0);
   const jump = (n: number) => seek(Math.max(0, Math.min(game.ticks, n)));
   const toggle = () => {
     if (tick >= game.ticks) seek(0);
@@ -266,6 +286,12 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
   };
   function reviewMoment(e: Moment) {
     mark(e);
+    if (e.trade) {
+      setFocus(e.slot);
+      seek(e.tick);
+      play(false);
+      return;
+    }
     seek(reviewStart(e.tick, game.hz));
     setFocus(e.slot);
     play(true);
@@ -293,7 +319,7 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
   }, [focus, filter]);
   return (
     <>
-      {!scene.routes.length && <p>Reimporte o .dem para incluir rotas, estruturas e estados de vida.</p>}
+      {!enriched && <p>Reimporte o .dem com o leitor atualizado para incluir vida, economia e inventário.</p>}
       <div className="tactical">
         <aside className="teams">
           {[2, 3].map((team) => (
@@ -306,8 +332,8 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
                 .map((t) => (
                   <button key={t.slot} onClick={() => follow(t.slot)} aria-pressed={focus === t.slot}>
                     <b style={{ color: color(team) }}>{t.slot}</b>
-                    <span className={position(t, tick)?.alive === false ? 'dead' : ''}>{name(t.slot)}</span>
-                    <em>{game.deathCounts[t.slot]}</em>
+                    <RosterEntry track={t} tick={tick} alive={position(t, tick)?.alive !== false} />
+                    <em>{scene.events.filter((e) => e.slot === t.slot && e.tick <= tick).length}</em>
                   </button>
                 ))}
             </div>
@@ -318,24 +344,28 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
           <button onClick={() => setFocus(0)} disabled={!focus}>
             {focus ? name(focus) + ' · Voltar ao mapa' : 'Visão geral'}
           </button>
-          <small>Visão do replay</small>
+          <small title="Referências de posição, sem indicação de disponibilidade">
+            ● Jungle　+ Pickup　M Mid Boss
+          </small>
         </section>
         <aside className="moments">
+          {enriched && <MatchPanel scene={scene} focus={focus} tick={tick} ticks={game.ticks} jump={jump} />}
           <select aria-label="Filtrar eventos" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="all">Eventos ({scene.events.length})</option>
             <option value="deaths">Mortes ({game.deaths.length})</option>
+            {enriched && <option value="trades">Itens{focus ? ' · ' + name(focus) : ''}</option>}
             <option value="sites">Estruturas</option>
             {focus > 0 && <option value="player">Mortes de {name(focus)}</option>}
           </select>
-          <small>Rever 8 s antes</small>
-          <div>
+          <small>{filter === 'trades' ? 'Compra +　Remoção −' : 'Rever 8 s antes'}</small>
+          <div key={filter + (filter === 'player' || filter === 'trades' ? focus : 0)}>
             {events.map((e, i) => (
               <button key={i} aria-pressed={review === e} onClick={() => reviewMoment(e)}>
                 <time>{clock(e.tick / game.hz)}</time>
                 <b style={{ color: color(e.site?.team ?? scene.tracks[e.slot - 1]?.team ?? 0) }}>
-                  {e.site ? '◆' : '×'}
+                  {e.trade ? (e.trade.removed ? '−' : '+') : e.site ? '◆' : '×'}
                 </b>
-                {title(e)}
+                {e.trade && focus ? itemName(e.trade.id) : title(e)}
               </button>
             ))}
             {!events.length && <p>Sem eventos.</p>}
@@ -344,11 +374,11 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
       </div>
       <div className="transport">
         <div className="timeline">
-          {scene.events.map((e, i) => (
+          {events.map((e, i) => (
             <button
               key={i}
               style={{ left: (100 * e.tick) / game.ticks + '%' }}
-              className={e.site ? 'objective' : ''}
+              className={e.site ? 'objective' : e.trade ? 'trade' : ''}
               title={clock(e.tick / game.hz) + ' · ' + title(e)}
               tabIndex={-1}
               onClick={() => reviewMoment(e)}
@@ -377,7 +407,9 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
           <span>
             {review && Math.abs(review.tick - tick) < 9 * game.hz
               ? title(review) + ' · ' + clock(review.tick / game.hz)
-              : '◆ Estrutura   × Morte'}
+              : filter === 'trades'
+                ? 'Transações'
+                : '◆ Estrutura   × Morte'}
           </span>
           <select aria-label="Velocidade" value={speed} onChange={(e) => rate(+e.target.value)}>
             {[0.25, 0.5, 1, 2, 4, 8].map((n) => (
