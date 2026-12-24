@@ -19,3 +19,7 @@ node_modules/
 
 # API: chave de assinatura dos cookies e estado local (nunca versionar)
 /server/.data/
+
+# Medições locais de partidas (contêm o número da partida)
+/spike/companion/dados/
+__pycache__/
