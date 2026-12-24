@@ -1,3 +1,5 @@
+import type { Score } from './review.ts';
+
 export type Replay = {
   match: number;
   ticks: number;
@@ -12,7 +14,7 @@ export type Replay = {
 export type Pause = [start: number, end: number];
 
 export type Point = { x: number; y: number };
-type Sample = Point & { tick: number; entity: number };
+type Sample = Point & { z: number; tick: number; entity: number };
 type Building = { tick: number; hp: number; max: number; lane: number; phase: number; hit: number };
 export type Marker = [
   kind: string,
@@ -24,10 +26,13 @@ export type Marker = [
   max: number,
   carrier: number,
 ];
+type Tally = [number, number, number, number, number, number, number, number];
 const markerKinds = new Set(['wave', 'camp', 'power', 'urn', 'rejuv', 'boss']);
 export type Landmark = Point & { id: number; kind: string; team: number; end: number; changes: Building[] };
 export type Trade = { id: number; removed: boolean };
-export type Moment = { tick: number; slot: number; site?: Landmark; trade?: Trade; urn?: string };
+/** Killer zero is anything but a player. */
+export type Kill = { killer: number; helpers: number[]; ability: number };
+export type Moment = { tick: number; slot: number; site?: Landmark; trade?: Trade; urn?: string; kill?: Kill };
 export type Vital = {
   tick: number;
   hp: number;
@@ -46,6 +51,7 @@ export type Track = {
   trades: (Trade & { tick: number })[];
   samples: Sample[];
   life: { tick: number; alive: boolean }[];
+  scores: ({ tick: number } & Score)[];
 };
 
 export function clock(seconds: number) {
@@ -75,19 +81,22 @@ export function parseFrames(text: string, game: Replay) {
     team: slot <= 6 ? 2 : 3,
     samples: [],
     life: [],
+    scores: [],
   }));
   const world = new Map<number, Marker[]>();
   const sites = new Map<number, Landmark>();
   const routes = new Map<number, Landmark[]>();
   const events: Moment[] = [];
   const transfers: Moment[] = [];
+  const kills = new Map<string, Kill>();
   const locations: (Point & { kind: string })[] = [];
   const pauses: Pause[] = [];
   const camps = new Map<string, Point & { kind: string }>();
   const invalid = new Error('Dados de reprodução inválidos. Importe o arquivo novamente.');
   for (const line of text.split('\n')) {
     if (!line) continue;
-    const [kind, a, b, c, x, y, z, level, ult] = JSON.parse(line);
+    const row = JSON.parse(line);
+    const [kind, a, b, c, x, y, z, level, ult] = row;
     if (![a, b].every(Number.isSafeInteger) || a < 0) throw invalid;
     if (
       [
@@ -103,6 +112,8 @@ export function parseFrames(text: string, game: Replay) {
         'pickup',
         'building',
         'world',
+        'kill',
+        'score',
       ].includes(kind) &&
       a > game.ticks
     )
@@ -178,6 +189,17 @@ export function parseFrames(text: string, game: Replay) {
         const key = Math.round(c / 600) + ',' + Math.round(x / 600);
         if (!camps.has(key)) camps.set(key, pt);
       } else locations.push(pt);
+    } else if (kind === 'kill') {
+      const slots = [b, ...(Array.isArray(x) ? x : [0])];
+      if (!Number.isSafeInteger(y) || c < 0 || !(c <= tracks.length) || slots.some((s) => !tracks[s - 1]))
+        throw invalid;
+      kills.set(a + ':' + b, { killer: c, helpers: x, ability: y });
+    } else if (kind === 'score') {
+      const player = tracks[b - 1];
+      const values: number[] = row.slice(3);
+      if (!player || values.length !== 8 || !values.every((n) => Number.isSafeInteger(n) && n >= 0)) throw invalid;
+      const [kills, deaths, assists, lastHits, denies, damage, healing, objective] = values as Tally;
+      player.scores.push({ tick: a, kills, deaths, assists, lastHits, denies, damage, healing, objective });
     } else if (kind === 'death') {
       if (b < 0 || b > 12) throw invalid;
       events.push({ tick: a, slot: b });
@@ -195,7 +217,7 @@ export function parseFrames(text: string, game: Replay) {
         player.life.push({ tick: a, alive: x });
       } else {
         if (![x, y, z].every(Number.isFinite) || a <= (player.samples.at(-1)?.tick ?? -1)) throw invalid;
-        player.samples.push({ tick: a, entity: c, x, y });
+        player.samples.push({ tick: a, entity: c, x, y, z });
       }
     } else {
       if (
@@ -212,6 +234,10 @@ export function parseFrames(text: string, game: Replay) {
   }
   if (tracks.some((t) => !t.samples.length)) throw invalid;
   for (const lane of routes.values()) lane.sort((a, b) => a.id - b.id);
+  for (const e of events) {
+    const kill = e.site ? undefined : kills.get(e.tick + ':' + e.slot);
+    if (kill) e.kill = kill;
+  }
   events.sort((a, b) => a.tick - b.tick);
   locations.push(...camps.values());
   const economy: { tick: number; delta: number }[] = [];
@@ -237,7 +263,7 @@ export function parseFrames(text: string, game: Replay) {
 
 export type Scene = ReturnType<typeof parseFrames>;
 
-function indexAt(rows: { tick: number }[], tick: number) {
+export function indexAt(rows: { tick: number }[], tick: number) {
   let lo = 0,
     hi = rows.length;
   while (lo < hi) {

@@ -319,6 +319,8 @@ A janela abre na lista de partidas, que funciona sem rede. Cada item mostra os h
 
 A janela tem dois visuais, escolhidos no topo e salvos no computador. **Cidade** é o padrão. **Maré** tem luz clara e escura, e o fundo avança para o lado da equipe com vantagem em souls. O estilo fica em `src/mare.css` e só vale com `data-look="tide"`.
 
+Ao abrir uma partida, a tela **Pós-jogo** mostra o placar e as mortes do jogador escolhido. "Rever" abre o replay 8 s antes. O placar e o autor de cada morte vêm de `score-v1.jsonl`. Partidas importadas com um leitor antigo mostram só o que já tinham, e reimportar o .dem completa o resto. As regras em `src/review.ts` são as do deadlock-analytics. Os limites não foram validados com jogadores, e "vale rever" não quer dizer erro. "Este sou eu" guarda o nome do jogador só neste computador.
+
 O leitor informa a causa da falha pelo código de saída: 10 para arquivo que não é replay, corrompido ou truncado, 11 para patch ou formato não suportado, 12 para partida que não é normal de 12 jogadores e 13 para erro de leitura, escrita ou espaço. Outros códigos exibem a mensagem genérica.
 
 Pendente: separar a biblioteca por conta Steam ([#44](https://github.com/axiumhq/jukejoint/issues/44)). O laboratório não tem login, então todas as partidas do usuário do sistema aparecem juntas.

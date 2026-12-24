@@ -512,3 +512,188 @@
   border-color: var(--warn);
   color: var(--warn);
 }
+.switch {
+  display: flex;
+  gap: 4px;
+}
+.replay-lab .switch button {
+  padding: 5px 12px;
+}
+.replay-lab .match .match-info {
+  flex: 1;
+}
+.post-match {
+  display: grid;
+  gap: 14px;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(290px, 29vw, 400px);
+  grid-template-areas: 'result deaths' 'scores deaths';
+}
+.post-match > section {
+  background: var(--s1);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.post-match h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.result {
+  grid-area: result;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 28px;
+}
+.result dl {
+  display: flex;
+  gap: 26px;
+  margin: 0;
+}
+.result dt {
+  font-size: 12px;
+  color: var(--tx-2);
+}
+.result dd {
+  margin: 2px 0 0;
+  font-size: 17px;
+}
+.scores {
+  grid-area: scores;
+  overflow-x: auto;
+}
+.board {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.board th,
+.board td {
+  padding: 3px 6px;
+  text-align: right;
+  white-space: nowrap;
+}
+.board tr > :first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.board th[scope='col'] {
+  padding-block: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tx-2);
+}
+.board th[scope='col']:first-child {
+  padding-left: 6px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.board tbody + tbody th[scope='col'] {
+  padding-top: 18px;
+}
+.board td {
+  color: var(--tx-2);
+}
+.board .best {
+  color: var(--tx);
+  font-weight: 650;
+}
+.board tr:has(button) {
+  cursor: pointer;
+}
+.board tr:has(button):hover {
+  background: var(--s2);
+}
+.board tr.selected {
+  background: var(--s4);
+}
+.board tr.selected td {
+  color: var(--tx);
+}
+.replay-lab .board button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.board img {
+  width: 27px;
+  height: 27px;
+  object-fit: contain;
+}
+.deaths {
+  grid-area: deaths;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  max-height: max(520px, 100vh - 150px);
+}
+.deaths p {
+  margin: 0;
+}
+.replay-lab .deaths header > button {
+  padding: 5px 10px;
+  background: var(--s2);
+  color: var(--tx);
+  font-weight: 500;
+}
+.replay-lab .deaths header > button[aria-pressed='true'] {
+  background: var(--s4);
+}
+.replay-lab .deaths small {
+  display: block;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  color: var(--tx-2);
+}
+.deaths ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.deaths li {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--s2);
+}
+.deaths li > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.deaths li strong {
+  flex: 1;
+}
+.deaths time {
+  color: var(--tx-2);
+}
+.deaths li button {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.replay-lab .deaths li.review strong + button {
+  background: var(--acc);
+  color: var(--acc-ink);
+}
+@media (max-width: 1040px) {
+  .post-match {
+    grid-template: none / minmax(0, 1fr);
+    grid-template-areas: 'result' 'scores' 'deaths';
+  }
+  .deaths {
+    max-height: none;
+  }
+}

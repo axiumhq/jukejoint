@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { MatchInfo, MatchLibrary } from './MatchLibrary';
 import { applyLook, LookSwitch, savedLook, TideBackground } from './Mare';
-import { Tactical } from './Tactical';
+import { Tactical, type View } from './Tactical';
 import { fileSize, type BrokenMatch, type Library } from './library';
 import type { Replay } from './replay';
 import './replays.css';
@@ -12,6 +12,7 @@ export function ReplayLab() {
   const [library, setLibrary] = useState<Library>();
   const [filter, setFilter] = useState({ hero: 0, days: 0 });
   const [selected, select] = useState<number>();
+  const [view, setView] = useState<View>('summary');
   const [last, setLast] = useState<number>();
   const [revision, refresh] = useState(0);
   const [busy, setBusy] = useState<'import' | 'delete'>();
@@ -30,6 +31,7 @@ export function ReplayLab() {
     setError('');
     setNotice('');
     setLast(match);
+    setView('summary');
     select(match);
   }
 
@@ -86,7 +88,7 @@ export function ReplayLab() {
       <header>
         <div>
           <small>Jukejoint · Biblioteca local</small>
-          <h1>{game ? 'Replay tático' : 'Partidas'}</h1>
+          <h1>{!game ? 'Partidas' : view === 'summary' ? 'Pós-jogo' : 'Replay tático'}</h1>
         </div>
         <LookSwitch look={look} change={setLook} />
         <button disabled={!!busy} onClick={importDemo}>
@@ -102,10 +104,25 @@ export function ReplayLab() {
             <button autoFocus onClick={() => select(undefined)}>
               ‹ Partidas
             </button>
+            <div className="switch" role="group" aria-label="Tela">
+              <button aria-pressed={view === 'summary'} onClick={() => setView('summary')}>
+                Pós-jogo
+              </button>
+              <button aria-pressed={view === 'replay'} onClick={() => setView('replay')}>
+                Replay
+              </button>
+            </div>
             <MatchInfo item={game} />
             <span>Build {game.build}</span>
           </div>
-          <Tactical key={game.match + '-' + revision} game={game} tide={tide} />
+          <Tactical
+            key={game.match + '-' + revision}
+            game={game}
+            tide={tide}
+            measured={!!game.pauses}
+            view={view}
+            setView={setView}
+          />
         </>
       ) : empty ? (
         <section className="empty">

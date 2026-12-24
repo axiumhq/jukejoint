@@ -1,8 +1,9 @@
 import { Structure, Units, Midtown, mapAvailable, xy, color, side, place } from './WorldMap';
-import { type CSSProperties, memo, useRef, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, type RefObject, memo, useRef, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { MatchPanel, MapReferences, RosterEntry, imageFor, itemName } from './MatchPanel';
 import { TideAdvantage } from './Mare';
+import { PostMatch } from './PostMatch';
 import { heroes } from './heroes';
 import {
   clock,
@@ -295,16 +296,35 @@ function MapView({
   );
 }
 
-function Player({ scene, game, tide }: { scene: Scene; game: Replay; tide: boolean }) {
+export type View = 'summary' | 'replay';
+
+/** Where the replay was left, or the moment to open next. */
+type Place = { tick: number; focus: number; moment?: Moment };
+
+function Player({
+  scene,
+  game,
+  tide,
+  place: left,
+}: {
+  scene: Scene;
+  game: Replay;
+  tide: boolean;
+  place: RefObject<Place | undefined>;
+}) {
   const [tick, seek] = useState(
-    Math.min(game.ticks, Math.max(16, reviewStart(game.deaths[0] ?? 0, game.hz, scene.pauses))),
+    left.current?.tick ??
+      Math.min(game.ticks, Math.max(16, reviewStart(game.deaths[0] ?? 0, game.hz, scene.pauses))),
   );
-  const [playing, play] = useState(false);
+  const [playing, play] = useState(!!left.current?.moment);
   const [speed, rate] = useState(1);
-  const [focus, setFocus] = useState(0);
+  const [focus, setFocus] = useState(left.current?.focus ?? 0);
   const [names, showNames] = useState(false);
   const [filter, setFilter] = useState('all');
-  const [review, mark] = useState<Moment>();
+  const [review, mark] = useState(left.current?.moment);
+  useEffect(() => {
+    left.current = { tick, focus };
+  }, [left, tick, focus]);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if (
@@ -536,7 +556,20 @@ function Player({ scene, game, tide }: { scene: Scene; game: Replay; tide: boole
   );
 }
 
-export function Tactical({ game, tide }: { game: Replay; tide: boolean }) {
+export function Tactical({
+  game,
+  tide,
+  measured,
+  view,
+  setView,
+}: {
+  game: Replay;
+  tide: boolean;
+  measured: boolean;
+  view: View;
+  setView: (view: View) => void;
+}) {
+  const left = useRef<Place>(undefined);
   const [scene, setScene] = useState<Scene>();
   const [error, fail] = useState('');
   useEffect(() => {
@@ -552,5 +585,17 @@ export function Tactical({ game, tide }: { game: Replay; tide: boolean }) {
       active = false;
     };
   }, [game]);
-  return scene ? <Player scene={scene} game={game} tide={tide} /> : <p role="status">{error || 'Lendo posições…'}</p>;
+  if (!scene) return <p role="status">{error || 'Lendo posições…'}</p>;
+  if (view === 'replay') return <Player scene={scene} game={game} tide={tide} place={left} />;
+  return (
+    <PostMatch
+      scene={scene}
+      game={game}
+      measured={measured}
+      watch={(moment) => {
+        left.current = { tick: reviewStart(moment.tick, game.hz, scene.pauses), focus: moment.slot, moment };
+        setView('replay');
+      }}
+    />
+  );
 }

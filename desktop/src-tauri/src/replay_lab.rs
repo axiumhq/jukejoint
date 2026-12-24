@@ -325,6 +325,7 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
                     "state.jsonl",
                     "world-v1.jsonl",
                     "clock-v1.jsonl",
+                    "score-v1.jsonl",
                     IMPORTED,
                 ] {
                     let extra = tmp.join(file);
@@ -463,6 +464,7 @@ fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
         ("state.jsonl", 64 << 20),
         ("world-v1.jsonl", 128 << 20),
         ("clock-v1.jsonl", 1 << 20),
+        ("score-v1.jsonl", 4 << 20),
     ] {
         let source = path.join(file);
         if file != "frames.jsonl" && !source.exists() {
@@ -731,7 +733,13 @@ mod tests {
         let demo = PathBuf::from(std::env::var_os("JJ_TEST_DEMO").unwrap());
         let first = import(&dir, &demo).unwrap();
         let saved = dir.join(first.id.to_string());
-        for file in ["tactics.jsonl", "state.jsonl", "world-v1.jsonl", "clock-v1.jsonl"] {
+        for file in [
+            "tactics.jsonl",
+            "state.jsonl",
+            "world-v1.jsonl",
+            "clock-v1.jsonl",
+            "score-v1.jsonl",
+        ] {
             fs::remove_file(saved.join(file)).unwrap();
         }
         let legacy = load_frames(&dir, first.id).unwrap();
@@ -743,6 +751,7 @@ mod tests {
         assert!(upgraded.starts_with(&legacy) && upgraded.len() > legacy.len());
         let lines = std::str::from_utf8(&upgraded).unwrap();
         assert!(lines.contains("[\"world\",") && lines.contains("[\"building\","));
+        assert!(lines.contains("[\"kill\",") && lines.contains("[\"score\","));
         assert!(lines.contains("[\"vital\",") && lines.contains("[\"life\","));
         assert!(load_frames(&dir, first.id + 1).is_err());
         assert_eq!(first.id, second.id);
