@@ -1,7 +1,8 @@
 import { Structure, Units, Midtown, mapAvailable, xy, color, side, place } from './WorldMap';
-import { memo, useRef, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, memo, useRef, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { MatchPanel, MapReferences, RosterEntry, imageFor, itemName } from './MatchPanel';
+import { TideAdvantage } from './Mare';
 import { heroes } from './heroes';
 import {
   clock,
@@ -31,9 +32,10 @@ const Terrain = memo(function Terrain({ scene, detail }: { scene: Scene; detail:
           <stop offset="1" stopColor="#392d22" />
         </linearGradient>
       </defs>
-      <rect width="1000" height="1000" fill="url(#field)" />
-      <rect width="1000" height="1000" fill="url(#grid)" />
+      <rect className="field" width="1000" height="1000" fill="url(#field)" />
+      <rect className="field" width="1000" height="1000" fill="url(#grid)" />
       <path
+        className="axis"
         d="M0 500H1000 M500 0V1000"
         stroke="#ccc"
         strokeOpacity=".18"
@@ -58,6 +60,7 @@ const Terrain = memo(function Terrain({ scene, detail }: { scene: Scene; detail:
           {[40, 32, 4].map((w) => (
             <polyline
               key={w}
+              className={'lane-' + w}
               points={lane.map((p) => xy(p).join(',')).join(' ')}
               stroke={w === 40 ? '#141717' : w === 32 ? '#42433e' : '#a59d88'}
               strokeWidth={w}
@@ -70,6 +73,7 @@ const Terrain = memo(function Terrain({ scene, detail }: { scene: Scene; detail:
         ['OESTE', 'CENTRO', 'LESTE'].map((name, i) => (
           <text
             key={name}
+            className="lane-name"
             x={[67, 420, 931][i]}
             y="508"
             fontSize="16"
@@ -291,7 +295,7 @@ function MapView({
   );
 }
 
-function Player({ scene, game }: { scene: Scene; game: Replay }) {
+function Player({ scene, game, tide }: { scene: Scene; game: Replay; tide: boolean }) {
   const [tick, seek] = useState(
     Math.min(game.ticks, Math.max(16, reviewStart(game.deaths[0] ?? 0, game.hz, scene.pauses))),
   );
@@ -392,6 +396,7 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
       {!scene.world.size && (
         <p>Reimporte o .dem com o leitor atualizado para incluir nomes, estruturas e tropas.</p>
       )}
+      <div className="player">
       <div className="tactical">
         <aside className="teams">
           {[2, 3].map((team) => (
@@ -445,7 +450,7 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
           </small>
         </section>
         <aside className="moments">
-          {enriched && <MatchPanel scene={scene} focus={focus} tick={tick} ticks={game.ticks} jump={jump} />}
+          {enriched && (!tide || focus > 0) && <MatchPanel scene={scene} focus={focus} tick={tick} ticks={game.ticks} jump={jump} />}
           <select aria-label="Filtrar eventos" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="all">Eventos ({scene.events.length})</option>
             <option value="deaths">Mortes ({game.deaths.length})</option>
@@ -471,10 +476,16 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
       </div>
       <div className="transport">
         <div className="timeline">
+          {tide && <TideAdvantage scene={scene} tick={tick} ticks={game.ticks} jump={jump} />}
           {events.map((e, i) => (
             <button
               key={i}
-              style={{ left: (100 * e.tick) / game.ticks + '%' }}
+              style={
+                {
+                  left: (100 * e.tick) / game.ticks + '%',
+                  '--mark': color(e.site?.team ?? scene.tracks[e.slot - 1]?.team ?? 0),
+                } as CSSProperties
+              }
               className={e.site || e.urn ? 'objective' : e.trade ? 'trade' : ''}
               title={time(e.tick) + ' · ' + title(e)}
               tabIndex={-1}
@@ -520,11 +531,12 @@ function Player({ scene, game }: { scene: Scene; game: Replay }) {
           </select>
         </div>
       </div>
+      </div>
     </>
   );
 }
 
-export function Tactical({ game }: { game: Replay }) {
+export function Tactical({ game, tide }: { game: Replay; tide: boolean }) {
   const [scene, setScene] = useState<Scene>();
   const [error, fail] = useState('');
   useEffect(() => {
@@ -540,5 +552,5 @@ export function Tactical({ game }: { game: Replay }) {
       active = false;
     };
   }, [game]);
-  return scene ? <Player scene={scene} game={game} /> : <p role="status">{error || 'Lendo posições…'}</p>;
+  return scene ? <Player scene={scene} game={game} tide={tide} /> : <p role="status">{error || 'Lendo posições…'}</p>;
 }

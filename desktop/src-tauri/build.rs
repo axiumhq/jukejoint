@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "replay_library",
     "replay_frames",
     "replay_import",
+    "replay_delete",
     "app_info",
     "auth_open_browser",
     "open_install_window",

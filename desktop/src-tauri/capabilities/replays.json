@@ -2,5 +2,10 @@
   "identifier": "replays",
   "description": "Biblioteca local do laboratório de replays.",
   "windows": ["replays"],
-  "permissions": ["allow-replay-library", "allow-replay-frames", "allow-replay-import"]
+  "permissions": [
+    "allow-replay-library",
+    "allow-replay-frames",
+    "allow-replay-import",
+    "allow-replay-delete"
+  ]
 }

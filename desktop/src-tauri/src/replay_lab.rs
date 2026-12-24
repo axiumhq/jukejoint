@@ -2,17 +2,25 @@
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
-    io::Read,
+    io::{ErrorKind, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Mutex,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 type Result<T> = std::result::Result<T, String>;
 const IO_ERROR: &str = "Verifique o espaço e as permissões da biblioteca.";
 const INVALID: &str = "Replay incompleto ou incompatível. Use uma partida normal de 12 jogadores.";
+const DAMAGED: &str =
+    "A cópia desta partida na biblioteca está danificada. Exclua a cópia e importe de novo.";
+const BUSY: &str = "Há outra operação em andamento na biblioteca. Aguarde e tente de novo.";
+const NOT_FOUND: &str = "Esta partida não está mais na biblioteca.";
+const IMPORTED: &str = "import-v1.json";
+const TRASH: &str = ".delete-";
+/// Largest integer that the interface can represent without rounding.
+const MAX_ID: u64 = (1 << 53) - 1;
 static IMPORT: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize)]
@@ -30,11 +38,43 @@ struct Summary {
     date: Option<u64>,
 }
 
+/// When the app imported the match, in Unix seconds. Never the match date.
+#[derive(Serialize, Deserialize)]
+struct Imported {
+    #[serde(rename = "importedAt")]
+    at: u64,
+}
+
+#[derive(Serialize)]
+struct Entry {
+    #[serde(flatten)]
+    summary: Summary,
+    #[serde(rename = "importedAt")]
+    imported_at: Option<u64>,
+    pauses: Option<Vec<(u32, u32)>>,
+    bytes: u64,
+}
+
+#[derive(Serialize)]
+struct Broken {
+    #[serde(rename = "match")]
+    id: u64,
+    bytes: u64,
+}
+
+#[derive(Serialize, Default)]
+struct Listing {
+    matches: Vec<Entry>,
+    broken: Vec<Broken>,
+    bytes: u64,
+    pending: bool,
+}
+
 fn read_summary(dir: &Path) -> Result<Summary> {
     let file = File::open(dir.join("summary.json")).map_err(|_| INVALID)?;
     let s: Summary = serde_json::from_reader(file.take(1024 * 1024)).map_err(|_| INVALID)?;
     if s.version != 1
-        || s.id == 0
+        || !valid_id(s.id)
         || s.hz != 64
         || !(1..=1_000_000).contains(&s.ticks)
         || s.heroes.len() != 12
@@ -54,6 +94,165 @@ fn read_summary(dir: &Path) -> Result<Summary> {
         return Err(INVALID.into());
     }
     Ok(s)
+}
+
+fn read_match(root: &Path, id: u64) -> Result<Summary> {
+    let s = read_summary(&root.join(id.to_string()))?;
+    if s.id != id {
+        return Err(INVALID.into());
+    }
+    Ok(s)
+}
+
+fn read_imported(dir: &Path) -> Option<u64> {
+    let file = File::open(dir.join(IMPORTED)).ok()?;
+    let row: Imported = serde_json::from_reader(file.take(1024)).ok()?;
+    Some(row.at)
+}
+
+fn write_imported(dir: &Path) -> Result<()> {
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "Confira a data e a hora do computador.")?
+        .as_secs();
+    let text = serde_json::to_vec(&Imported { at }).map_err(|_| IO_ERROR)?;
+    fs::write(dir.join(IMPORTED), text).map_err(|_| IO_ERROR.into())
+}
+
+/// None when the reader did not record the match clock, or the file is damaged.
+fn read_pauses(dir: &Path, ticks: u32) -> Option<Vec<(u32, u32)>> {
+    let mut text = String::new();
+    let file = File::open(dir.join("clock-v1.jsonl")).ok()?;
+    file.take(1 << 20).read_to_string(&mut text).ok()?;
+    let mut pauses: Vec<(u32, u32)> = vec![];
+    for line in text.lines().filter(|l| !l.is_empty()) {
+        let (kind, start, end): (String, u32, u32) = serde_json::from_str(line).ok()?;
+        let last = pauses.last().map_or(0, |p| p.1);
+        if kind != "pause" || start < last || end <= start || end > ticks {
+            return None;
+        }
+        pauses.push((start, end));
+    }
+    Some(pauses)
+}
+
+/// Bytes in a folder. Links are neither followed nor counted.
+fn folder_size(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| match e.metadata() {
+            Ok(m) if m.is_dir() => folder_size(&e.path()),
+            Ok(m) if m.is_file() => m.len(),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Match ID of a managed folder name. Rejects forms such as "007" and "+7".
+fn folder_id(name: &std::ffi::OsStr) -> Option<u64> {
+    let name = name.to_str()?;
+    let id = name.parse().ok()?;
+    (valid_id(id) && id.to_string() == name).then_some(id)
+}
+
+fn valid_id(id: u64) -> bool {
+    (1..=MAX_ID).contains(&id)
+}
+
+fn list(root: &Path) -> Result<Listing> {
+    let mut out = Listing::default();
+    let entries = match fs::read_dir(root) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(out),
+        entries => entries.map_err(|_| IO_ERROR)?,
+    };
+    out.bytes = folder_size(root);
+    for entry in entries {
+        let entry = entry.map_err(|_| IO_ERROR)?;
+        let Some(id) = folder_id(&entry.file_name()) else {
+            continue;
+        };
+        let kind = entry.file_type().map_err(|_| IO_ERROR)?;
+        if kind.is_file() {
+            continue;
+        }
+        let dir = entry.path();
+        let bytes = if kind.is_dir() { folder_size(&dir) } else { 0 };
+        match read_match(root, id) {
+            Ok(summary) if kind.is_dir() => out.matches.push(Entry {
+                imported_at: read_imported(&dir),
+                pauses: read_pauses(&dir, summary.ticks),
+                summary,
+                bytes,
+            }),
+            _ => out.broken.push(Broken { id, bytes }),
+        }
+    }
+    out.matches.sort_by_key(|e| std::cmp::Reverse(e.summary.id));
+    out.broken.sort_by_key(|b| std::cmp::Reverse(b.id));
+    Ok(out)
+}
+
+/// Finish deletions that were interrupted. Call with the library lock held.
+fn sweep(root: &Path) {
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let trash = entry.file_name().to_str().is_some_and(|n| n.starts_with(TRASH));
+        if trash && entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+fn delete(root: &Path, id: u64) -> Result<()> {
+    if !valid_id(id) {
+        return Err("Número de partida inválido.".into());
+    }
+    let _guard = IMPORT.try_lock().map_err(|_| BUSY)?;
+    remove_match(root, id)
+}
+
+fn remove_match(root: &Path, id: u64) -> Result<()> {
+    let dir = root.join(id.to_string());
+    let meta = fs::symlink_metadata(&dir).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => NOT_FOUND,
+        _ => IO_ERROR,
+    })?;
+    if !meta.is_dir() {
+        return Err("Esta partida é um atalho para outra pasta. Remova o atalho manualmente.".into());
+    }
+    sweep(root);
+    // Renaming first removes the whole match from the library or nothing at all.
+    let trash = root.join(format!("{TRASH}{id}"));
+    fs::rename(&dir, &trash)
+        .map_err(|_| "Nada foi excluído. Feche programas que usem a pasta e tente de novo.")?;
+    fs::remove_dir_all(&trash).map_err(|_| {
+        "A partida saiu da biblioteca, mas restaram arquivos no disco. \
+         A limpeza continua na próxima abertura."
+            .into()
+    })
+}
+
+fn reader_error(code: Option<i32>) -> &'static str {
+    match code {
+        Some(10) => {
+            "O arquivo não é um replay válido ou está incompleto. \
+             Baixe o replay de novo no jogo e importe o novo arquivo."
+        }
+        Some(11) => {
+            "O leitor não conseguiu interpretar este replay. A versão do jogo pode não ser aceita \
+             ou o arquivo pode estar danificado. Baixe o replay de novo ou atualize o leitor."
+        }
+        Some(12) => {
+            "Este replay não é de uma partida normal de 12 jogadores. Escolha outro arquivo."
+        }
+        Some(13) => {
+            "Falha ao ler o replay ou gravar na biblioteca. \
+             Libere espaço, confira as permissões e tente de novo."
+        }
+        _ => INVALID,
+    }
 }
 
 fn convert(source: &Path, out: &Path) -> Result<Summary> {
@@ -79,8 +278,9 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
         .args(["-XX:+UseSerialGC", "-Xmx384m", "-cp"])
         .arg(std::env::join_paths([root.join("lib"), root.join("lib/*")]).map_err(|_| IO_ERROR)?)
         .arg("Replay")
-        .arg(source)
-        .arg(out)
+        // Java on Windows loses argument characters outside the system code page.
+        .env("JJ_REPLAY_DEM", source)
+        .env("JJ_REPLAY_OUT", out)
         .stdin(Stdio::null())
         .spawn()
         .map_err(|_| "Não foi possível iniciar o leitor local.")?;
@@ -88,7 +288,7 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return read_summary(out),
-            Ok(Some(_)) => return Err(INVALID.into()),
+            Ok(Some(status)) => return Err(reader_error(status.code()).into()),
             Ok(None) if start.elapsed() < Duration::from_secs(180) => {
                 std::thread::sleep(Duration::from_millis(200))
             }
@@ -104,16 +304,15 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
 }
 
 fn import(root: &Path, source: &Path) -> Result<Summary> {
-    let _guard = IMPORT
-        .try_lock()
-        .map_err(|_| "Há outra importação em andamento.")?;
+    let _guard = IMPORT.try_lock().map_err(|_| BUSY)?;
     fs::create_dir_all(root).map_err(|_| IO_ERROR)?;
     let tmp = root.join(format!(".import-{}", std::process::id()));
     fs::create_dir(&tmp).map_err(|_| IO_ERROR)?;
     let result = convert(source, &tmp).and_then(|s| {
+        write_imported(&tmp)?;
         let dest = root.join(s.id.to_string());
         if dest.exists() {
-            let saved = read_summary(&dest)?;
+            let saved = read_match(root, s.id).map_err(|_| DAMAGED)?;
             // Only enrich a byte-compatible summary. Never replace the source replay.
             if fs::read(tmp.join("summary.json")).map_err(|_| IO_ERROR)?
                 == fs::read(dest.join("summary.json")).map_err(|_| IO_ERROR)?
@@ -121,7 +320,13 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
                 // Readers without the pause clock also wrote wrong ultimate cooldowns.
                 let stale = tmp.join("clock-v1.jsonl").is_file()
                     && !dest.join("clock-v1.jsonl").exists();
-                for file in ["tactics.jsonl", "state.jsonl", "world-v1.jsonl", "clock-v1.jsonl"] {
+                for file in [
+                    "tactics.jsonl",
+                    "state.jsonl",
+                    "world-v1.jsonl",
+                    "clock-v1.jsonl",
+                    IMPORTED,
+                ] {
                     let extra = tmp.join(file);
                     let refresh = stale && file == "state.jsonl";
                     if extra.is_file() && (refresh || !dest.join(file).exists()) {
@@ -141,22 +346,25 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
 struct Library(PathBuf, Mutex<Option<PathBuf>>);
 
 #[tauri::command]
-fn replay_library(state: tauri::State<Library>) -> Result<(Vec<Summary>, bool)> {
-    let mut items = vec![];
-    if state.0.exists() {
-        for entry in fs::read_dir(&state.0).map_err(|_| IO_ERROR)? {
-            let path = entry.map_err(|_| IO_ERROR)?.path();
-            if path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .is_some_and(|s| s.parse::<u64>().is_ok())
-            {
-                items.push(read_summary(&path)?);
-            }
+async fn replay_library(state: tauri::State<'_, Library>) -> Result<Listing> {
+    let root = state.0.clone();
+    let pending = state.1.lock().unwrap().is_some();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(_guard) = IMPORT.try_lock() {
+            sweep(&root);
         }
-    }
-    items.sort_by_key(|s| std::cmp::Reverse(s.id));
-    Ok((items, state.1.lock().unwrap().is_some()))
+        list(&root).map(|l| Listing { pending, ..l })
+    })
+    .await
+    .map_err(|_| IO_ERROR)?
+}
+
+#[tauri::command]
+async fn replay_delete(state: tauri::State<'_, Library>, id: u64) -> Result<()> {
+    let root = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || delete(&root, id))
+        .await
+        .map_err(|_| IO_ERROR)?
 }
 
 #[cfg(not(windows))]
@@ -247,9 +455,7 @@ async fn replay_import(
 
 fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
     let path = dir.join(id.to_string());
-    if read_summary(&path)?.id != id {
-        return Err(INVALID.into());
-    }
+    read_match(dir, id)?;
     let mut bytes = Vec::new();
     for (file, limit) in [
         ("frames.jsonl", 64 << 20),
@@ -303,7 +509,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             replay_library,
             replay_frames,
-            replay_import
+            replay_import,
+            replay_delete
         ])
         .run(tauri::generate_context!())
         .expect("Falha ao abrir o laboratório");
@@ -317,6 +524,203 @@ mod tests {
     fn rejects_missing_or_malformed_data() {
         assert!(read_summary(Path::new("does-not-exist")).is_err());
         assert!(convert(Path::new("Cargo.toml"), Path::new(".")).is_err());
+    }
+
+    struct Temp(PathBuf);
+
+    impl Temp {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("jj-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn add(&self, folder: &str, id: u64) -> PathBuf {
+            let dir = self.0.join(folder);
+            fs::create_dir(&dir).unwrap();
+            let summary = Summary {
+                version: 1,
+                id,
+                build: 1,
+                ticks: 6400,
+                hz: 64,
+                heroes: (1..=12).map(|n| (n, n)).collect(),
+                deaths: vec![],
+                death_counts: [0; 13],
+                date: None,
+            };
+            let text = serde_json::to_vec(&summary).unwrap();
+            fs::write(dir.join("summary.json"), text).unwrap();
+            fs::write(dir.join("frames.jsonl"), "[]\n").unwrap();
+            dir
+        }
+
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<_> = fs::read_dir(&self.0)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[cfg(unix)]
+    fn link(target: &Path, at: &Path) {
+        std::os::unix::fs::symlink(target, at).unwrap();
+    }
+
+    /// A junction needs no special privilege, unlike a symbolic link.
+    #[cfg(windows)]
+    fn link(target: &Path, at: &Path) {
+        let done = Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .args([at, target])
+            .stdout(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
+
+    #[test]
+    fn lists_matches_with_size_clock_and_import_date() {
+        let lib = Temp::new("list");
+        assert!(list(&lib.0.join("missing")).unwrap().matches.is_empty());
+        lib.add("7", 7);
+        let new = lib.add("8", 8);
+        write_imported(&new).unwrap();
+        fs::write(new.join("clock-v1.jsonl"), "[\"pause\",64,128]\n").unwrap();
+        fs::write(lib.0.join("9"), "a file").unwrap();
+        fs::create_dir(lib.0.join("007")).unwrap();
+
+        let out = list(&lib.0).unwrap();
+        assert!(out.broken.is_empty());
+        assert_eq!(out.matches.iter().map(|e| e.summary.id).collect::<Vec<_>>(), [8, 7]);
+        let [new, old] = &out.matches[..] else { panic!() };
+        assert!(new.imported_at.is_some() && old.imported_at.is_none());
+        assert_eq!(new.pauses, Some(vec![(64, 128)]));
+        assert_eq!(old.pauses, None);
+        assert_eq!(out.bytes, new.bytes + old.bytes + 6);
+
+        let row = serde_json::to_value(old).unwrap();
+        assert_eq!(row["match"], 7);
+        assert!(row["date"].is_null() && row["importedAt"].is_null());
+    }
+
+    #[test]
+    fn damaged_clock_or_import_date_does_not_hide_the_match() {
+        let lib = Temp::new("extras");
+        let dir = lib.add("7", 7);
+        fs::write(dir.join(IMPORTED), "{").unwrap();
+        fs::write(dir.join("clock-v1.jsonl"), "[\"pause\",128,64]").unwrap();
+        let out = list(&lib.0).unwrap();
+        assert_eq!(out.matches[0].imported_at, None);
+        assert_eq!(out.matches[0].pauses, None);
+    }
+
+    #[test]
+    fn broken_folders_are_reported_next_to_valid_ones() {
+        let lib = Temp::new("broken");
+        lib.add("7", 7);
+        fs::write(lib.add("8", 8).join("summary.json"), "{").unwrap();
+        lib.add("9", 7);
+        fs::create_dir(lib.0.join("10")).unwrap();
+        let out = list(&lib.0).unwrap();
+        assert_eq!(out.matches.len(), 1);
+        assert_eq!(out.broken.iter().map(|b| b.id).collect::<Vec<_>>(), [10, 9, 8]);
+        assert!(out.broken[2].bytes > 0);
+
+        remove_match(&lib.0, 8).unwrap();
+        assert_eq!(lib.names(), ["10", "7", "9"]);
+    }
+
+    #[test]
+    fn deletes_only_the_requested_match() {
+        let lib = Temp::new("delete");
+        lib.add("7", 7);
+        lib.add("70", 70);
+        let before = list(&lib.0).unwrap().bytes;
+        fs::create_dir(lib.0.join(".delete-7")).unwrap();
+        fs::write(lib.0.join(".delete-7/left"), "over").unwrap();
+        remove_match(&lib.0, 7).unwrap();
+        assert_eq!(lib.names(), ["70"]);
+        let after = list(&lib.0).unwrap();
+        assert_eq!(after.matches[0].summary.id, 70);
+        assert_eq!(after.bytes, after.matches[0].bytes);
+        assert!(after.bytes < before);
+        assert_eq!(remove_match(&lib.0, 7).unwrap_err(), NOT_FOUND);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_in_use_leaves_the_match_whole() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let lib = Temp::new("in-use");
+        let frames = lib.add("7", 7).join("frames.jsonl");
+        let open = fs::OpenOptions::new().read(true).share_mode(0).open(frames).unwrap();
+        assert!(remove_match(&lib.0, 7).is_err());
+        assert_eq!(lib.names(), ["7"]);
+        drop(open);
+        assert!(read_match(&lib.0, 7).is_ok());
+        remove_match(&lib.0, 7).unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_ids() {
+        let lib = Temp::new("ids");
+        lib.add("7", 7);
+        for id in [0, MAX_ID + 1, u64::MAX] {
+            assert_eq!(delete(&lib.0, id).unwrap_err(), "Número de partida inválido.");
+        }
+        for name in ["", ".", "..", "0", "+7", "007", "7 ", "7/..", "-7", "9007199254740992"] {
+            assert_eq!(folder_id(name.as_ref()), None, "{name}");
+        }
+        assert_eq!(folder_id("7".as_ref()), Some(7));
+        assert_eq!(lib.names(), ["7"]);
+    }
+
+    #[test]
+    fn deletion_waits_for_the_import() {
+        let lib = Temp::new("lock");
+        lib.add("7", 7);
+        let guard = IMPORT.lock().unwrap();
+        assert_eq!(delete(&lib.0, 7).unwrap_err(), BUSY);
+        assert_eq!(lib.names(), ["7"]);
+        drop(guard);
+    }
+
+    #[test]
+    fn never_follows_links_out_of_the_library() {
+        let lib = Temp::new("links");
+        let outside = Temp::new("outside");
+        let kept = outside.add("7", 7);
+        link(&kept, &lib.0.join("7"));
+        link(&kept, &lib.add("8", 8).join("inner"));
+
+        let out = list(&lib.0).unwrap();
+        assert_eq!(out.broken.iter().map(|b| b.id).collect::<Vec<_>>(), [7]);
+        assert_eq!(out.bytes, out.matches[0].bytes);
+        assert!(remove_match(&lib.0, 7).is_err());
+        remove_match(&lib.0, 8).unwrap();
+        assert_eq!(lib.names(), ["7"]);
+        assert!(read_match(&outside.0, 7).is_ok());
+    }
+
+    #[test]
+    fn reader_errors_have_their_own_message() {
+        let known = [10, 11, 12, 13].map(|c| reader_error(Some(c)));
+        assert!(known.iter().all(|m| *m != INVALID));
+        assert_eq!(known.iter().collect::<std::collections::HashSet<_>>().len(), 4);
+        for code in [None, Some(1), Some(14)] {
+            assert_eq!(reader_error(code), INVALID);
+        }
     }
 
     #[test]
@@ -347,10 +751,16 @@ mod tests {
         assert_eq!(stored.deaths, first.deaths);
         assert_eq!(stored.heroes, first.heroes);
         assert!(demo.exists());
+        let listed = list(&dir).unwrap();
+        assert!(listed.matches[0].imported_at.is_some() && listed.matches[0].pauses.is_some());
         if let Some(path) = std::env::var_os("JJ_TEST_BAD_DEMO") {
             assert!(import(&dir, Path::new(&path)).is_err());
             assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         }
+        let size = demo.metadata().unwrap().len();
+        delete(&dir, first.id).unwrap();
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        assert_eq!(demo.metadata().unwrap().len(), size);
         fs::remove_dir_all(dir).unwrap();
     }
 }

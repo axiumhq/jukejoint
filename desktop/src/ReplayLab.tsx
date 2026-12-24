@@ -1,43 +1,80 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { MatchInfo, MatchLibrary } from './MatchLibrary';
+import { applyLook, LookSwitch, savedLook, TideBackground } from './Mare';
 import { Tactical } from './Tactical';
+import { fileSize, type BrokenMatch, type Library } from './library';
 import type { Replay } from './replay';
 import './replays.css';
 
 export function ReplayLab() {
-  const [items, setItems] = useState<Replay[]>([]);
+  const [look, setLook] = useState(savedLook);
+  const [library, setLibrary] = useState<Library>();
+  const [filter, setFilter] = useState({ hero: 0, days: 0 });
   const [selected, select] = useState<number>();
+  const [last, setLast] = useState<number>();
   const [revision, refresh] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'import' | 'delete'>();
   const [error, setError] = useState('');
-  const game = items.find((r) => r.match === selected) ?? items[0];
+  const [notice, setNotice] = useState('');
+  const tide = look.style === 'tide';
+  useLayoutEffect(() => applyLook(look), [look]);
+  const game = library?.matches.find((r) => r.match === selected);
+  const empty = library && !library.matches.length && !library.broken.length;
+
+  async function reload() {
+    setLibrary(await invoke<Library>('replay_library'));
+  }
+
+  function open(match: number) {
+    setError('');
+    setNotice('');
+    setLast(match);
+    select(match);
+  }
 
   async function importDemo() {
     setError('');
-    setBusy(true);
+    setNotice('');
+    setBusy('import');
     try {
       const result = await invoke<Replay | null>('replay_import');
       if (result) {
-        setItems((prev) => [result, ...prev.filter((r) => r.match !== result.match)]);
-        select(result.match);
+        await reload();
+        open(result.match);
         refresh((n) => n + 1);
       }
     } catch (e) {
       setError(String(e));
     } finally {
-      setBusy(false);
+      setBusy(undefined);
     }
+  }
+
+  async function remove(item: BrokenMatch) {
+    setError('');
+    setNotice('');
+    setBusy('delete');
+    try {
+      await invoke('replay_delete', { id: item.match });
+      setNotice(`Partida #${item.match} excluída. ${fileSize(item.bytes)} liberados.`);
+    } catch (e) {
+      setError(String(e));
+    }
+    // A failed deletion can still have changed the library.
+    await reload().catch((e) => setError(String(e)));
+    setBusy(undefined);
   }
 
   useEffect(() => {
     let active = true;
-    invoke<[Replay[], boolean]>('replay_library')
-      .then(([rows, pending]) => {
+    invoke<Library>('replay_library')
+      .then((rows) => {
         if (!active) return;
-        setItems(rows);
-        if (pending) void importDemo();
+        setLibrary(rows);
+        if (rows.pending) void importDemo();
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => active && setError(String(e)));
     return () => {
       active = false;
     };
@@ -45,40 +82,49 @@ export function ReplayLab() {
 
   return (
     <main className="replay-lab">
+      {tide && <TideBackground />}
       <header>
         <div>
           <small>Jukejoint · Biblioteca local</small>
-          <h1>Replay tático</h1>
+          <h1>{game ? 'Replay tático' : 'Partidas'}</h1>
         </div>
-        <button disabled={busy} onClick={importDemo}>
-          {busy ? 'Importando…' : '+  Importar .dem'}
+        <LookSwitch look={look} change={setLook} />
+        <button disabled={!!busy} onClick={importDemo}>
+          {busy === 'import' ? 'Importando…' : '+  Importar .dem'}
         </button>
       </header>
       {error && <p role="alert">{error}</p>}
-      {busy && <progress aria-label="Processando replay" />}
-      {!game ? (
+      <div role="status">{notice && <p>{notice}</p>}</div>
+      {busy && <progress aria-label={busy === 'import' ? 'Processando replay' : 'Excluindo partida'} />}
+      {game ? (
+        <>
+          <div className="match">
+            <button autoFocus onClick={() => select(undefined)}>
+              ‹ Partidas
+            </button>
+            <MatchInfo item={game} />
+            <span>Build {game.build}</span>
+          </div>
+          <Tactical key={game.match + '-' + revision} game={game} tide={tide} />
+        </>
+      ) : empty ? (
         <section className="empty">
-          <h2>{busy ? 'Lendo a partida…' : 'Abra sua primeira partida'}</h2>
+          <h2>{busy === 'import' ? 'Lendo a partida…' : 'Abra sua primeira partida'}</h2>
           <p>Escolha um arquivo .dem descompactado de uma partida normal de Deadlock.</p>
           <p>O resumo fica neste computador. O arquivo original permanece intacto.</p>
         </section>
       ) : (
-        <>
-          <div className="match">
-            <label>
-              Partida{' '}
-              <select value={game.match} onChange={(e) => select(Number(e.target.value))}>
-                {items.map((r) => (
-                  <option key={r.match} value={r.match}>
-                    #{r.match}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span>Build {game.build}</span>
-          </div>
-          <Tactical key={game.match + '-' + revision} game={game} />
-        </>
+        library && (
+          <MatchLibrary
+            library={library}
+            filter={filter}
+            setFilter={setFilter}
+            last={last}
+            busy={!!busy}
+            open={open}
+            remove={remove}
+          />
+        )
       )}
     </main>
   );

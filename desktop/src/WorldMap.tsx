@@ -1,7 +1,8 @@
 import { memo } from 'react';
 import { buildingAt, type Landmark, type Marker, type Point } from './replay';
 
-export const color = (team: number) => (team === 2 ? '#ffc479' : team === 3 ? '#7adbd5' : '#cac0ab');
+export const color = (team: number) =>
+  team === 2 ? 'var(--team-2, #ffc479)' : team === 3 ? 'var(--team-3, #7adbd5)' : '#cac0ab';
 export const side = (team: number) => (team === 2 ? 'Âmbar' : 'Safira');
 export const place: Record<string, string> = {
   guardian: 'Guardião',
@@ -37,7 +38,7 @@ export function Structure({ site: s, tick }: { site: Landmark; tick: number }) {
   const tint = color(s.team);
   if (s.kind === 'shop')
     return (
-      <circle cx={x} cy={y} r="7" fill="#1c2324" stroke="#b3b7a8" strokeWidth="3">
+      <circle className="shop" cx={x} cy={y} r="7" fill="#1c2324" stroke="#b3b7a8" strokeWidth="3">
         <title>Loja</title>
       </circle>
     );
@@ -64,7 +65,7 @@ export function Structure({ site: s, tick }: { site: Landmark; tick: number }) {
       {hit && <circle r={w * 0.75} fill="#ff684644" stroke="#ff8264" strokeWidth="3" />}
       <path d={icons[s.kind]} fill="#111917" stroke={tint} strokeWidth="3.5" strokeLinejoin="round" />
       {down ? (
-        <path d="M-11 -11L11 11M11 -11L-11 11" stroke="#fff" strokeWidth="4" />
+        <path className="down" d="M-11 -11L11 11M11 -11L-11 11" stroke="#fff" strokeWidth="4" />
       ) : (
         v && (
           <g transform={`translate(${-w / 2} ${s.kind === 'base' ? -19 : -30})`}>

@@ -39,13 +39,13 @@
 .replay-lab button[aria-pressed='true'] {
   background: var(--s4);
 }
-.replay-lab header button,
+.replay-lab header > button,
 .replay-lab button.primary {
   background: var(--acc);
   color: var(--acc-ink);
   font-weight: 650;
 }
-.replay-lab header button:hover,
+.replay-lab header > button:hover,
 .replay-lab button.primary:hover {
   background: var(--acc-hi);
 }
@@ -408,4 +408,107 @@
 .tacmap small {
   max-width: calc(100% - 113px);
   line-height: 1.4;
+}
+.replay-lab .match > button {
+  padding: 5px 10px;
+}
+.library h2 {
+  font-size: 16px;
+}
+.library .filters {
+  display: flex;
+  gap: 14px;
+}
+.library ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 6px;
+  background: var(--s1);
+  border-radius: 10px;
+}
+.library .open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.library .open:hover {
+  background: var(--s2);
+}
+.library .broken > div {
+  flex: 1;
+  padding: 8px 10px;
+}
+.library .broken p {
+  margin: 6px 0 0;
+}
+.library .broken .match-info span {
+  color: var(--warn);
+}
+.match-info,
+.lineup,
+.lineups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.match-info {
+  color: var(--tx-2);
+  font-size: 13px;
+}
+.match-info strong {
+  color: var(--tx);
+  font-size: 14px;
+}
+.lineup {
+  gap: 2px 8px;
+  font-size: 12px;
+  color: var(--tx-2);
+}
+.lineup img {
+  width: 27px;
+  height: 27px;
+  object-fit: contain;
+}
+.replay-lab button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.replay-lab dialog {
+  margin: auto;
+  max-width: 440px;
+  padding: 20px 24px;
+  border: 1px solid var(--s4);
+  border-radius: 10px;
+  background: var(--s1);
+  color: var(--tx);
+}
+.replay-lab dialog::backdrop {
+  background: #000000a6;
+}
+.replay-lab dialog h2 {
+  font-size: 18px;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+.replay-lab button.danger {
+  border-color: var(--warn);
+  color: var(--warn);
 }

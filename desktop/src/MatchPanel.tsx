@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import { items } from './items';
 import { heroes } from './heroes';
+import { color } from './WorldMap';
 import { advantage, inventoryAt, vitalsAt, type Scene, type Track } from './replay';
 
 const files = import.meta.glob<string>('./replay-media/*.webp', {
@@ -159,7 +160,7 @@ export function MatchPanel({
   return (
     <section className="economy">
       <small>Vantagem em souls</small>
-      <strong style={{ color: !current ? 'var(--tx)' : current > 0 ? '#ffc479' : '#7adbd5' }}>
+      <strong style={{ color: !current ? 'var(--tx)' : color(current > 0 ? 2 : 3) }}>
         {current === null
           ? '—'
           : current === 0
@@ -186,8 +187,8 @@ export function MatchPanel({
             gradientUnits="userSpaceOnUse"
             gradientTransform="scale(1 80)"
           >
-            <stop offset="50%" stopColor="#ffc479" />
-            <stop offset="50%" stopColor="#7adbd5" />
+            <stop offset="50%" stopColor={color(2)} />
+            <stop offset="50%" stopColor={color(3)} />
           </linearGradient>
         </defs>
         <path d="M0 40H300" stroke="#877f71" strokeDasharray="3 4" />
