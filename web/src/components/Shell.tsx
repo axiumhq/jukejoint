@@ -302,7 +302,7 @@ function Side({ inert }: { inert?: boolean }) {
 function BottomNav({ inert }: { inert?: boolean }) {
   const { openSheet, sheetOpen, sheetKind } = useRail();
   return (
-    <nav className="bn" aria-label={t.a11y.mainNav} inert={inert}>
+    <nav className={IN_DESKTOP ? 'bn bn-desktop' : 'bn'} aria-label={t.a11y.mainNav} inert={inert}>
       <NavItems items={navItems().filter((n) => !n.webOnly)} />
       <ReplaysAction compact />
       <button

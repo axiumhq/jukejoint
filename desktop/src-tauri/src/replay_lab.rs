@@ -445,10 +445,10 @@ pub async fn replay_library(state: tauri::State<'_, Library>) -> Result<Listing>
 pub async fn replay_delete(
     state: tauri::State<'_, Library>,
     id: u64,
-    stamp: Option<String>,
+    stamp: String,
 ) -> Result<()> {
     let root = state.0.clone();
-    tauri::async_runtime::spawn_blocking(move || delete_copy(&root, id, stamp.as_deref()))
+    tauri::async_runtime::spawn_blocking(move || delete_copy(&root, id, Some(&stamp)))
         .await
         .map_err(|_| IO_ERROR)?
 }
