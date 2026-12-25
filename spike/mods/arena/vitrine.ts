@@ -1,5 +1,5 @@
 // A vitrine: só para a prévia do Modlock (`modlock dev --sandbox`), que tem uma pessoa de mentira
-// no lugar de quem joga e nenhum bot. Com o argumento `--arg vitrine=<estado>`, o modo para de
+// no lugar de quem joga e nenhum bot. Com o argumento `vitrine=<estado>`, o modo para de
 // jogar e, a cada quadro, monta o estado com dados de mentira, mas parecidos com uma partida de
 // verdade, em volta da pessoa da prévia, para a tela dela mostrar aquele momento parado.
 // Sem o argumento, nada daqui roda.

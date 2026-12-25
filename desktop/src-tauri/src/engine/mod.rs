@@ -21,10 +21,10 @@ pub use system::DaemonState;
 pub use validate::{JoinCode, LobbyId};
 
 /// Versão do Modlock fixada nesta release do app.
-pub const MODLOCK_VERSION: &str = "v0.1.85";
-/// SHA-256 publicado pelo GitHub para `modlock-windows-amd64.exe` v0.1.85 (igual a
+pub const MODLOCK_VERSION: &str = "v0.1.159";
+/// SHA-256 publicado pelo GitHub para `modlock-windows-amd64.exe` v0.1.159 (igual a
 /// `scripts/install-modlock.ps1`).
-pub const MODLOCK_SHA256: &str = "663245f1390a48c35bd6b41d2ce6a3a790ea475b4088631156172eebdcdec666";
+pub const MODLOCK_SHA256: &str = "6ac1c76dfee52fd481348cffef67491c863d8ab0325ec86311c0956ffe977e9a";
 /// Host que o arquivo hosts deve bloquear para provar que nada passa pelo hyperline.gg.
 pub const BLOCKED_HOST: &str = "hyperline.gg";
 /// Executável do jogo. Com ele aberto, o `gameinfo.gi` fica travado e o conteúdo não monta.

@@ -3,7 +3,8 @@
 //
 // Comandos no chat: /placar mostra o placar, a fila e a sua sessão; /arena muda o lugar do
 // duelo para onde você está; /bot põe um bot na fila (só com menos de duas pessoas).
-import { command, onDamage, onDamaged, onFrame, onPlayerJoin, onPlayerLeave, onStart, onWorld, Strays } from 'modlock'
+import { command, onDamage, onDamaged, onFrame, onPlayerJoin, onPlayerLeave, onStart, onWorld } from 'modlock'
+import { Strays } from 'modlock/kit'
 
 import { damage, damaged, frame, markArena, placar, playerJoined, playerLeft, trainingBot, world } from './duel'
 import { drawHud } from './hud'

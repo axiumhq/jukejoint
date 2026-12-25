@@ -1,5 +1,5 @@
 // O autoteste da Arena, no jogo de verdade. Iniciado com o argumento probe
-// (`modlock dev --no-game --arg probe --arg variante=times`), o modo põe bots no servidor,
+// (`modlock dev --no-game -- probe variante=times`), o modo põe bots no servidor,
 // espera todos os bots chegarem, confere a partida (lados, times, heróis, círculo de marcadores),
 // leva um bot para fora do círculo e confere que o gás tira vida dele, e então joga a partida:
 // - por rodadas: derruba o lado 1 inteiro a cada rodada e confere o placar até o fim;
