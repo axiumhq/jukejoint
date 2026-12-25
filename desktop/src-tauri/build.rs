@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "app_info",
     "auth_open_browser",
     "open_install_window",
+    "open_replays_window",
     "engine_check",
     "engine_daemon_start",
     "engine_daemon_stop",

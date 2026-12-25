@@ -24,7 +24,7 @@ const MAX_ID: u64 = (1 << 53) - 1;
 static IMPORT: RwLock<()> = RwLock::new(());
 
 #[derive(Serialize, Deserialize)]
-struct Summary {
+pub struct Summary {
     version: u32,
     #[serde(rename = "match")]
     id: u64,
@@ -46,7 +46,7 @@ struct Imported {
 }
 
 #[derive(Serialize)]
-struct Entry {
+pub struct Entry {
     #[serde(flatten)]
     summary: Summary,
     #[serde(rename = "importedAt")]
@@ -57,7 +57,7 @@ struct Entry {
 }
 
 #[derive(Serialize)]
-struct Broken {
+pub struct Broken {
     #[serde(rename = "match")]
     id: u64,
     bytes: u64,
@@ -65,7 +65,7 @@ struct Broken {
 }
 
 #[derive(Serialize, Default)]
-struct Listing {
+pub struct Listing {
     matches: Vec<Entry>,
     broken: Vec<Broken>,
     bytes: u64,
@@ -398,10 +398,17 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
     result
 }
 
-struct Library(PathBuf, Mutex<Option<PathBuf>>);
+pub struct Library(PathBuf, Mutex<Option<PathBuf>>);
+
+pub fn library(app: &tauri::App) -> tauri::Result<Library> {
+    Ok(Library(
+        app.path().app_local_data_dir()?.join("replay-lab-v1"),
+        Mutex::new(None),
+    ))
+}
 
 #[tauri::command]
-async fn replay_library(state: tauri::State<'_, Library>) -> Result<Listing> {
+pub async fn replay_library(state: tauri::State<'_, Library>) -> Result<Listing> {
     let root = state.0.clone();
     let pending = state.1.lock().unwrap().is_some();
     tauri::async_runtime::spawn_blocking(move || {
@@ -415,7 +422,7 @@ async fn replay_library(state: tauri::State<'_, Library>) -> Result<Listing> {
 }
 
 #[tauri::command]
-async fn replay_delete(
+pub async fn replay_delete(
     state: tauri::State<'_, Library>,
     id: u64,
     stamp: Option<String>,
@@ -485,7 +492,7 @@ fn pick(owner: isize) -> Result<Option<PathBuf>> {
 }
 
 #[tauri::command]
-async fn replay_import(
+pub async fn replay_import(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Library>,
 ) -> Result<Option<Summary>> {
@@ -543,7 +550,7 @@ fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
 }
 
 #[tauri::command]
-async fn replay_frames(state: tauri::State<'_, Library>, id: u64) -> Result<tauri::ipc::Response> {
+pub async fn replay_frames(state: tauri::State<'_, Library>, id: u64) -> Result<tauri::ipc::Response> {
     let root = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
         load_frames(&root, id).map(tauri::ipc::Response::new)

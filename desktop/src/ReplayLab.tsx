@@ -89,7 +89,7 @@ export function ReplayLab() {
       {tide && <TideBackground />}
       <header>
         <div>
-          <small>Jukejoint · Biblioteca local</small>
+          <small>Jukejoint · Replays (Beta)</small>
           <h1>{!game ? 'Partidas' : view === 'summary' ? 'Pós-jogo' : 'Replay tático'}</h1>
         </div>
         <LookSwitch look={look} change={setLook} />

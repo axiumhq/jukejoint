@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useFriends, useLiveStats, useMediaQuery } from '../hooks';
 import { formatNumber, t } from '../i18n';
 import { live as L } from '../i18n/live';
-import { IN_DESKTOP } from '../lib/desktop';
+import { desktop, IN_DESKTOP } from '../lib/desktop';
 import { friendsIn } from '../lib/friends';
 import { handoffState, roster } from '../lib/room';
 import { useSession } from '../state/session';
@@ -272,6 +272,13 @@ function Side({ inert }: { inert?: boolean }) {
       </Link>
       <nav className="side-nav" aria-label={t.a11y.mainNav}>
         <NavItems />
+        {IN_DESKTOP && (
+          <button type="button" className="nav-action" onClick={() => void desktop.openReplaysWindow()}>
+            <Icon name="navToday" />
+            <span className="nav-t">Replays</span>
+            <span className="nav-beta">Beta</span>
+          </button>
+        )}
       </nav>
       <div className="side-social">
         <SocialRail />
