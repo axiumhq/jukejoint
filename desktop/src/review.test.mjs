@@ -147,6 +147,25 @@ test('the match ends with the Patron, and so does the scoreboard', () => {
   assert.deepEqual(scene.events.find((e) => e.slot === 1).kill, { killer: 7, helpers: [8], ability: 5 });
 });
 
+test('what happens after the match does not change the scoreboard', () => {
+  const { scene, game } = match((m) => {
+    m.site('patron', 3, 90_000, T);
+    const row = (tick, kills) => ['score', tick, 1, kills, 0, 2, 30, 1, 900, 50, 0];
+    // The Patron falls at 3840. Its sample may land one interval later.
+    m.rows.push(row(3520, 3), row(T + 300, 4), row(T + 640, 9));
+  });
+  assert.equal(scoreboard(scene, game)[0].score.kills, 4);
+});
+
+test('a structure with unknown damage does not prove a trade', () => {
+  const { last } = match((m) => {
+    m.site('walker', 3, 1500, T + 7 * HZ);
+    m.buildings = [];
+  });
+  assert.equal(last.objectives[0].damage, null);
+  assert.notEqual(last.verdict, 'trade');
+});
+
 test('a damaged scoreboard is refused', () => {
   for (const row of [
     ['score', 320, 1, 1, 0],
