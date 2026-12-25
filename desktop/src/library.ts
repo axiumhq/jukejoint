@@ -6,8 +6,9 @@ export type SavedMatch = Replay & {
   importedAt: number | null;
   pauses: Pause[] | null;
   bytes: number;
+  stamp?: string;
 };
-export type BrokenMatch = { match: number; bytes: number };
+export type BrokenMatch = { match: number; bytes: number; stamp?: string };
 export type Library = {
   matches: SavedMatch[];
   broken: BrokenMatch[];

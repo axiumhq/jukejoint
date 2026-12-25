@@ -60,7 +60,7 @@ export function ReplayLab() {
     setNotice('');
     setBusy('delete');
     try {
-      await invoke('replay_delete', { id: item.match });
+      await invoke('replay_delete', { id: item.match, stamp: item.stamp });
       setNotice(`Partida #${item.match} excluída. ${fileSize(item.bytes)} liberados.`);
     } catch (e) {
       setError(String(e));
