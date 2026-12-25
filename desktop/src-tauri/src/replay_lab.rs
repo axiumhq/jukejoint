@@ -317,9 +317,9 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
             if fs::read(tmp.join("summary.json")).map_err(|_| IO_ERROR)?
                 == fs::read(dest.join("summary.json")).map_err(|_| IO_ERROR)?
             {
-                // Readers without the pause clock also wrote wrong ultimate cooldowns.
+                // Readers without a valid pause clock also wrote wrong ultimate cooldowns.
                 let stale = tmp.join("clock-v1.jsonl").is_file()
-                    && !dest.join("clock-v1.jsonl").exists();
+                    && read_pauses(&dest, saved.ticks).is_none();
                 for file in [
                     "tactics.jsonl",
                     "state.jsonl",
@@ -329,7 +329,7 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
                     IMPORTED,
                 ] {
                     let extra = tmp.join(file);
-                    let refresh = stale && file == "state.jsonl";
+                    let refresh = stale && (file == "state.jsonl" || file == "clock-v1.jsonl");
                     if extra.is_file() && (refresh || !dest.join(file).exists()) {
                         fs::rename(extra, dest.join(file)).map_err(|_| IO_ERROR)?;
                     }

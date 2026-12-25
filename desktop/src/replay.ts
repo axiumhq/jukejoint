@@ -342,13 +342,16 @@ function urnEvents(world: Map<number, Marker[]>) {
     if (urn) {
       if (!last && !urn[7]) start = { x: urn[2], y: urn[3] };
       if (urn[7] && urn[7] !== last?.[7]) result.push({ tick, slot: urn[7], urn: 'Transporte' });
-    } else if (
-      last?.[7] &&
-      start &&
-      Math.abs(start.x) > 5000 &&
-      Math.hypot(last[2] + start.x, last[3] + start.y) < 650
-    ) {
-      result.push({ tick, slot: last[7], urn: 'Entrega provável' });
+    } else {
+      if (
+        last?.[7] &&
+        start &&
+        Math.abs(start.x) > 5000 &&
+        Math.hypot(last[2] + start.x, last[3] + start.y) < 650
+      ) {
+        result.push({ tick, slot: last[7], urn: 'Entrega provável' });
+      }
+      start = undefined;
     }
     last = urn;
     previous = tick;

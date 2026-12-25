@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -119,7 +120,8 @@ class Meter:
         if before not in (None, self.tracker.match_id):
             self.done_at = None
             for name in ("metadata", "salts", "recent"):
-                self.routes[name].next_at = 0.0
+                if self.routes[name].failures == 0:
+                    self.routes[name].next_at = 0.0
 
     def wanted(self, route):
         t = self.tracker
@@ -155,8 +157,15 @@ class Meter:
                 body = None  # ainda não disponível
             else:
                 code = error.code
-                value = (error.headers or {}).get("Retry-After", "")
-                retry = int(value) if value.isdigit() else None
+                value = ((error.headers or {}).get("Retry-After") or "").strip()
+                if value.isdigit():
+                    retry = int(value)
+                elif value:
+                    try:
+                        parsed = parsedate_to_datetime(value)
+                        retry = max(0.0, parsed.timestamp() - self.clock.epoch())
+                    except (TypeError, ValueError):
+                        retry = None
             error.close()
         except Exception as error:  # rede, TLS, resposta cortada: nunca derruba a medição
             code = type(error).__name__
@@ -265,12 +274,27 @@ def run(args):
         threading.Thread(target=read_stdin, args=(box,), daemon=True).start()
         reason = "erro inesperado"
         deadline = time.monotonic() + args.minutos * 60
+        def drain():
+            while True:
+                try:
+                    item = box.get_nowait()
+                except queue.Empty:
+                    return True
+                if not commands.handle(*item):
+                    return False
+
         try:
             while True:
                 if time.monotonic() >= deadline:
                     reason = "duração máxima"
                     break
+                if not drain():
+                    reason = "pedido da pessoa"
+                    break
                 meter.step()
+                if not drain():
+                    reason = "pedido da pessoa"
+                    break
                 if meter.complete():
                     reason = "tudo observado"
                     break
@@ -283,6 +307,7 @@ def run(args):
         except KeyboardInterrupt:
             reason = "Ctrl+C"
         finally:
+            drain()
             meter.record("fim_medicao", motivo=reason)
             text = summarize(meter.events)
             report.write_text(text, encoding="utf-8")

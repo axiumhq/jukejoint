@@ -148,22 +148,42 @@ export function PostMatch({
   scene,
   game,
   measured,
+  selected: savedSlot,
+  onSelect,
+  wanted,
+  onWanted,
   watch,
 }: {
   scene: Scene;
   game: Replay;
   /** Whether the reader recorded the match clock. */
   measured: boolean;
+  selected?: number;
+  onSelect?: (slot: number) => void;
+  wanted?: boolean;
+  onWanted?: (wanted: boolean | undefined) => void;
   watch: (moment: Moment) => void;
 }) {
   const [me, setMe] = useState(saved);
-  const [selected, choose] = useState(() => scene.tracks.find((t) => t.name && t.name === me)?.slot ?? 1);
-  const [wanted, showAll] = useState<boolean>();
+  const [localSelected, setLocalSelected] = useState(
+    () => scene.tracks.find((t) => t.name && t.name === me)?.slot ?? 1,
+  );
+  const [localWanted, setLocalWanted] = useState<boolean>();
+  const selected = savedSlot ?? localSelected;
+  const choose = onSelect ?? setLocalSelected;
+  const wantedAll = onWanted ? wanted : localWanted;
+  const showAll = onWanted ?? setLocalWanted;
   const reviews = useMemo(() => reviewDeaths(scene, game, measured), [scene, game, measured]);
   const lines = useMemo(() => scoreboard(scene, game), [scene, game]);
   const moments = useMemo(() => scene.events.filter((e) => !e.site), [scene]);
   const end = matchEnd(scene);
   const scored = lines.some((l) => l.score);
+  const teamScored = (team: number) => {
+    const members = lines.filter((l) => l.team === team);
+    return members.length > 0 && members.every((l) => l.score);
+  };
+  const kills2 = teamScored(2);
+  const kills3 = teamScored(3);
   const name = (slot: number) => {
     const hero = game.heroes[slot - 1]?.[1];
     return hero ? (heroes[hero] ?? 'Herói #' + hero) : 'Desconhecido';
@@ -176,7 +196,7 @@ export function PostMatch({
   const mine = reviews.map((item, i) => ({ item, moment: moments[i]! })).filter((d) => d.item.slot === selected);
   const worth = mine.filter((d) => d.item.verdict === 'review');
   // Without a highlighted death, start with the whole list instead of an empty one.
-  const all = wanted ?? !worth.length;
+  const all = wantedAll ?? !worth.length;
   const shown = all ? mine : worth;
   const killers = new Map<number, number>();
   for (const { moment } of mine) {
@@ -213,12 +233,12 @@ export function PostMatch({
             <dt>Duração</dt>
             <dd>{(measured ? '' : 'Até ') + time(end?.tick ?? game.ticks)}</dd>
           </div>
-          {scored && (
+          {(kills2 || kills3) && (
             <div>
               <dt>Abates</dt>
               <dd>
-                <b style={{ color: color(2) }}>{sum(2, (l) => l.score?.kills)}</b> a{' '}
-                <b style={{ color: color(3) }}>{sum(3, (l) => l.score?.kills)}</b>
+                <b style={{ color: color(2) }}>{kills2 ? sum(2, (l) => l.score?.kills) : '—'}</b> a{' '}
+                <b style={{ color: color(3) }}>{kills3 ? sum(3, (l) => l.score?.kills) : '—'}</b>
               </dd>
             </div>
           )}

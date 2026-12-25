@@ -337,7 +337,7 @@ function Player({
         return;
       if (event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
         event.preventDefault();
-        if (!event.repeat) play((p) => !p);
+        if (!event.repeat) toggle();
       }
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
@@ -375,7 +375,7 @@ function Player({
   const step = (seconds: number) => seek((t) => shift(scene.pauses, t, seconds * game.hz, game.ticks));
   const jump = (n: number) => seek(Math.max(0, Math.min(game.ticks, n)));
   const toggle = () => {
-    if (tick >= game.ticks) seek(0);
+    seek((t) => (t >= game.ticks ? 0 : t));
     play((p) => !p);
   };
   function reviewMoment(e: Moment) {
@@ -570,8 +570,14 @@ export function Tactical({
   setView: (view: View) => void;
 }) {
   const left = useRef<Place>(undefined);
+  const [postSelected, setPostSelected] = useState<number>();
+  const [postWanted, setPostWanted] = useState<boolean>();
   const [scene, setScene] = useState<Scene>();
   const [error, fail] = useState('');
+  useEffect(() => {
+    setPostSelected(undefined);
+    setPostWanted(undefined);
+  }, [game.match]);
   useEffect(() => {
     let active = true;
     invoke<ArrayBuffer>('replay_frames', { id: game.match })
@@ -592,6 +598,10 @@ export function Tactical({
       scene={scene}
       game={game}
       measured={measured}
+      selected={postSelected}
+      onSelect={setPostSelected}
+      wanted={postWanted}
+      onWanted={setPostWanted}
       watch={(moment) => {
         left.current = { tick: reviewStart(moment.tick, game.hz, scene.pauses), focus: moment.slot, moment };
         setView('replay');

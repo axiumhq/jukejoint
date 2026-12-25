@@ -48,6 +48,8 @@ export function ReplayLab() {
       }
     } catch (e) {
       setError(String(e));
+      await reload().catch(() => {});
+      refresh((n) => n + 1);
     } finally {
       setBusy(undefined);
     }

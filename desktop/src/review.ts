@@ -225,7 +225,7 @@ function reviewDeath(ctx: Context, tick: number, slot: number): DeathReview {
   };
   const close = result.objectives.filter((o) => Math.round(o.distance) <= OBJECTIVE);
   // A structure that fell after the death must already have been losing health before it.
-  if (close.some((o) => o.side === 'enemy' && o.fell !== null && (o.fell <= 0 || o.damage !== 0)))
+  if (close.some((o) => o.side === 'enemy' && o.fell !== null && (o.fell <= 0 || (o.damage !== null && o.damage > 0))))
     return decide('trade', 'coincidence');
   if (close.some(contested) || !notable) return decide('unclear');
   const expected = window.filter((t) => t % 32 === 0);

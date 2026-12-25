@@ -76,7 +76,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(t.salts({"match_id": MATCH, "demo_url": None}, 1), [])
         self.assertEqual(t.salts({"match_id": 9, "demo_url": "http://x/y"}, 2), [])
         events = t.salts({"match_id": MATCH, "demo_url": "http://x/segredo", "replay_salt": 77}, 3)
-        self.assertEqual(events, [("endereco_replay_disponivel", {"esquema": "http"})])
+        self.assertEqual(events, [("endereco_replay_disponivel", {"esquema": "http", "partida": 4242})])
 
     def test_manual_id_overrides_feed(self):
         t = Tracker(ME, 5000)

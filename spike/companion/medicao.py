@@ -134,7 +134,7 @@ class Tracker:
         if row is None:
             self.last_negative["recente"] = now
             return events
-        return events + self._once("recente", "recente_apareceu", match_mode=row.get("match_mode"))
+        return events + self._once("recente", "recente_apareceu", match_mode=row.get("match_mode"), partida=self.match_id)
 
     def metadata(self, body, now):
         """body None = a API respondeu que ainda não tem (404)."""
@@ -142,7 +142,7 @@ class Tracker:
         if self.match_id is None or info.get("match_id") != self.match_id:
             self.last_negative["metadados"] = now
             return []
-        data = {"match_mode": info.get("match_mode"), "game_mode": info.get("game_mode")}
+        data = {"match_mode": info.get("match_mode"), "game_mode": info.get("game_mode"), "partida": self.match_id}
         start, duration = info.get("start_time"), info.get("duration_s")
         if type(start) is int and type(duration) is int and duration > 0:
             data["fim_estimado_api"] = start + duration
@@ -156,7 +156,7 @@ class Tracker:
         if body.get("match_id") != self.match_id or scheme not in ("http", "https"):
             self.last_negative["replay"] = now
             return []
-        return self._once("replay", "endereco_replay_disponivel", esquema=scheme)
+        return self._once("replay", "endereco_replay_disponivel", esquema=scheme, partida=self.match_id)
 
     LOG_STATE = re.compile(r"OnGameStateChanged: (\w+) \(\d+\)")
     LOG_LOBBY = re.compile(r"Lobby \d+ for Match (\d+) (created|destroyed)")
@@ -203,8 +203,22 @@ def summarize(events):
 
     events: [{"tipo", "mono", "epoch", ...}]
     """
-    def pick(kind, last=False):
+    MATCH_SCOPED = {"recente_apareceu", "metadados_disponiveis", "endereco_replay_disponivel"}
+    correction = next((e for e in reversed(events) if e["tipo"] == "id_corrigido"), None)
+    selected_match = (correction or next((e for e in events if e["tipo"] == "id_obtido"), None) or {}).get("partida")
+
+    def scoped(kind):
         found = [e for e in events if e["tipo"] == kind]
+        if kind not in MATCH_SCOPED:
+            return found
+        if selected_match is not None and any("partida" in e for e in found):
+            return [e for e in found if e.get("partida") == selected_match]
+        if correction is not None:
+            return [e for e in found if e["mono"] >= correction["mono"]]
+        return found
+
+    def pick(kind, last=False):
+        found = scoped(kind)
         return (found[-1] if last else found[0]) if found else None
 
     start, end = pick("marca_inicio", True), pick("marca_fim", True)
@@ -224,7 +238,7 @@ def summarize(events):
             lines.extend([f"Sem marca manual de {name}: os tempos abaixo não foram calculados.", ""])
         lines.extend([f"| Sinal | Em relação ao {name} marcado |", "|---|---|"])
         for label, kind in rows:
-            found = [e for e in events if e["tipo"] == kind]
+            found = scoped(kind)
             if kind in ("feed_saiu", "processo_fechado"):
                 # oscilações no meio da partida: vale a última, depois do início marcado
                 found = [e for e in found if not start or e["mono"] >= start["mono"]][-1:]
