@@ -4,6 +4,7 @@
 
 pub mod auth;
 mod commands;
+pub mod replay_lab;
 pub mod deeplink;
 pub mod engine;
 mod notice;
@@ -28,6 +29,7 @@ pub const SLUG: &str = env!("APP_SLUG");
 
 pub const MAIN: &str = "main";
 pub const INSTALL: &str = "instalacao";
+pub const REPLAYS: &str = "replays";
 /// Em dev, a tela Instalação vem do Vite do `desktop/` (o site vem do Vite do `web/`, no devUrl).
 const INSTALL_DEV_URL: &str = "http://localhost:5281/";
 /// Registro do esquema do deep link no Windows (HKCU, sem administrador), apontando para este
@@ -60,6 +62,9 @@ pub struct AppState {
 struct PendingLinks(Mutex<Vec<String>>);
 
 pub fn run() {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--replays")) {
+        return replay_lab::run();
+    }
     let app = tauri::Builder::default()
         // Precisa ser o primeiro plugin: uma segunda execução repassa os argumentos (o link) para
         // esta e encerra; com a feature deep-link, o link chega em on_open_url.
@@ -75,6 +80,7 @@ pub fn run() {
             let engine = Arc::new(ModlockCli::new(EngineConfig::from_env_with_resources(Some(&resource_dir)), sink));
             app.manage(AppState { engine: engine.clone() });
             app.manage(PendingLinks::default());
+            app.manage(replay_lab::library(app)?);
 
             if tauri::is_dev() {
                 allow_install_dev_server(app)?;
@@ -151,6 +157,11 @@ pub fn run() {
             commands::app_info,
             commands::auth_open_browser,
             commands::open_install_window,
+            commands::open_replays_window,
+            replay_lab::replay_library,
+            replay_lab::replay_frames,
+            replay_lab::replay_import,
+            replay_lab::replay_delete,
             commands::engine_check,
             commands::engine_daemon_start,
             commands::engine_daemon_stop,
@@ -238,6 +249,28 @@ pub fn open_install_window(app: &AppHandle) -> tauri::Result<()> {
     open_install_window_for(app, None)
 }
 
+/// Abre a janela Replays (Beta), reutilizando-a se já estiver aberta.
+pub fn open_replays_window(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window(REPLAYS) {
+        let _ = w.unminimize();
+        w.show()?;
+        return w.set_focus();
+    }
+    let url = if tauri::is_dev() {
+        WebviewUrl::External(INSTALL_DEV_URL.parse().expect("url de dev"))
+    } else {
+        WebviewUrl::App("_app/index.html".into())
+    };
+    WebviewWindowBuilder::new(app, REPLAYS, url)
+        .title(format!("Replays (Beta) · {BRAND_NAME}"))
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(960.0, 640.0)
+        .background_color(WINDOW_BG)
+        .initialization_script(init_script())
+        .build()?;
+    Ok(())
+}
+
 /// Abre a tela Instalação; com `reason`, a tela diz no topo por que abriu sem ninguém pedir.
 pub fn open_install_window_for(app: &AppHandle, reason: Option<&'static str>) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window(INSTALL) {
@@ -282,7 +315,15 @@ fn allow_install_dev_server(app: &tauri::App) -> tauri::Result<()> {
         .permission("allow-engine-daemon-start")
         .permission("allow-engine-daemon-stop")
         .permission("allow-engine-session");
-    app.add_capability(cap)
+    app.add_capability(cap)?;
+    let replays_cap = tauri::ipc::CapabilityBuilder::new("replays-dev")
+        .remote(format!("{INSTALL_DEV_URL}*"))
+        .window(REPLAYS)
+        .permission("allow-replay-library")
+        .permission("allow-replay-frames")
+        .permission("allow-replay-import")
+        .permission("allow-replay-delete");
+    app.add_capability(replays_cap)
 }
 
 fn show_main(app: &AppHandle) {

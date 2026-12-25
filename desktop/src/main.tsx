@@ -1,3 +1,6 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ReplayLab } from "./ReplayLab";
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 // Mesmas fontes, tokens e base do site (importados de web/src, sem cópia).
@@ -19,10 +22,11 @@ try {
   /* sem storage: fica o padrão */
 }
 document.documentElement.dataset.theme = resolveTheme(stored, window.location.search);
-document.title = `Instalação · ${BRAND_NAME}`;
+const replays = isTauri() && getCurrentWindow().label === "replays";
+document.title = `${replays ? "Replays" : "Instalação"} · ${BRAND_NAME}`;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Install />
+    {replays ? <ReplayLab /> : <Install />}
   </StrictMode>,
 );

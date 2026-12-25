@@ -997,12 +997,12 @@ mod tests {
             None,
         );
         assert_eq!(cfg.origin.clone().unwrap().as_deref(), Some("http://10.0.0.2:8080"));
-        assert_eq!(cfg.state_dir(), PathBuf::from(r"C:\s\modlock\state"));
+        assert_eq!(cfg.state_dir(), PathBuf::from(r"C:\s").join("modlock").join("state"));
         assert_eq!(cfg.state_override, Some(PathBuf::from(r"C:\s")));
 
         let def = EngineConfig::resolve(&env_of(&[("APPDATA", r"C:\Users\x\AppData\Roaming")]), None, None, None);
         assert_eq!(def.origin.clone().unwrap(), None);
-        assert_eq!(def.state_dir(), PathBuf::from(r"C:\Users\x\AppData\Roaming\modlock\state"));
+        assert_eq!(def.state_dir(), PathBuf::from(r"C:\Users\x\AppData\Roaming").join("modlock").join("state"));
         assert!(def.state_override.is_none());
 
         let bad = EngineConfig::resolve(&env_of(&[(ENV_ORIGIN, "https://hyperline.gg")]), None, None, None);
@@ -1076,7 +1076,7 @@ mod tests {
         let r = engine.check();
         assert!(!r.binary.exists && r.binary.vanished);
         assert_eq!(r.binary.folder.as_deref(), Some(d.display().to_string().as_str()));
-        assert_eq!(r.download_dir.as_deref(), Some(r"C:\Users\x\AppData\Local\modlock"));
+        assert_eq!(r.download_dir.as_deref(), Path::new(r"C:\Users\x\AppData\Local").join("modlock").to_str());
         assert!(r.problems.iter().any(|p| p.code == "binario_sumiu" && p.detail.is_some()));
         assert!(!r.problems.iter().any(|p| p.code == "binario_ausente"));
         assert_eq!(engine.start_daemon().unwrap_err().code, "binario_sumiu");
