@@ -308,6 +308,27 @@ fn reader_error(code: Option<i32>) -> &'static str {
     }
 }
 
+fn find_reader() -> Result<PathBuf> {
+    if let Some(env) = std::env::var_os("JJ_READER").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(env));
+    }
+    let java_bin = if cfg!(windows) {
+        "runtime/bin/java.exe"
+    } else {
+        "runtime/bin/java"
+    };
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for candidate in [dir.join("reader"), dir.join("resources").join("reader")] {
+                if candidate.join(java_bin).is_file() {
+                    return Ok(candidate);
+                }
+            }
+        }
+    }
+    Err("Leitor de replays não encontrado. Coloque a pasta reader ao lado do app ou configure JJ_READER.".into())
+}
+
 fn convert(source: &Path, out: &Path) -> Result<Summary> {
     let mut input = File::open(source).map_err(|_| "Não foi possível abrir o arquivo.")?;
     let meta = input.metadata().map_err(|_| IO_ERROR)?;
@@ -319,8 +340,7 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
     {
         return Err("Selecione um .dem Source 2 descompactado de até 1,5 GB.".into());
     }
-    let root =
-        PathBuf::from(std::env::var_os("JJ_READER").ok_or("Configure JJ_READER para importar.")?);
+    let root = find_reader()?;
     let mut java = Command::new(root.join("runtime/bin/java"));
     #[cfg(windows)]
     {
