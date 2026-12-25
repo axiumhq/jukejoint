@@ -753,7 +753,7 @@ mod tests {
         let lib = Temp::new("in-use");
         let frames = lib.add("7", 7).join("frames.jsonl");
         let open = fs::OpenOptions::new().read(true).share_mode(0).open(frames).unwrap();
-        assert!(remove_match(&lib.0, 7).is_err());
+        assert!(remove_match(&lib.0, 7, None).is_err());
         assert_eq!(lib.names(), ["7"]);
         drop(open);
         assert!(read_match(&lib.0, 7).is_ok());
