@@ -113,6 +113,7 @@ export const desktop = {
   stop: () => call<unknown>('engine_stop'),
   session: () => call<SessionInfo | null>('engine_session'),
   openInstallWindow: () => call<void>('open_install_window'),
+  openReplaysWindow: () => call<void>('open_replays_window'),
   /** Abre o login da Steam no navegador do sistema (o app monta a URL com o `challenge` do PKCE). */
   authOpenBrowser: (challenge: string) => call<void>('auth_open_browser', { challenge }),
 };

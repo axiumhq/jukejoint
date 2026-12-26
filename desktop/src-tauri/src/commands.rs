@@ -53,6 +53,11 @@ pub async fn open_install_window(app: AppHandle) -> Result<(), EngineError> {
     crate::open_install_window(&app).map_err(|e| EngineError::new("janela", e.to_string()))
 }
 
+#[tauri::command]
+pub async fn open_replays_window(app: AppHandle) -> Result<(), EngineError> {
+    crate::open_replays_window(&app).map_err(|e| EngineError::new("janela", e.to_string()))
+}
+
 /// Roda a operação fora da thread da interface (hash de 80 MB, processos com espera).
 async fn blocking<T: Send + 'static>(
     state: &State<'_, AppState>,

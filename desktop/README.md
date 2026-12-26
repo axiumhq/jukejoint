@@ -304,3 +304,35 @@ seguintes atualizam pelo próprio app.
 - **Teste com dois PCs e o jogo:** as etapas de quem entra saem de palavras em `note`
   (`progress.rs`) e o "dentro" de quem hospeda sai de `host.joined`; nada disso rodou contra o
   Deadlock.
+
+## Laboratório de replays
+
+Build de desenvolvimento isolado para a importação de partidas normais. Não inicia o motor de lobbies, o atualizador ou o login. Usa WebKitGTK 4.1, Zenity e um leitor local separado. Após instalar as dependências de front do site e do desktop com npm ci, exporte JJ_READER apontando para o pacote do leitor e execute, na pasta desktop, `./scripts/replay-linux.sh`. Um caminho .dem opcional inicia a importação diretamente.
+
+No Windows, usa o WebView2 e o seletor de arquivos do sistema. Gere o leitor com `build-windows.ps1`, defina `$env:JJ_READER` e execute, na pasta desktop, `powershell -ExecutionPolicy Bypass -File scripts\replay-windows.ps1`. A janela só existe no build de desenvolvimento. O exe publicado ignora `--replays`. Caminhos com acentos ou em outros alfabetos funcionam.
+
+O leitor roda em processo separado, com limite de 180 segundos. Use somente arquivos de origem confiável. O teste aceita DEM descompactado até 1,5 GB. O desktop guarda resumo e frames no diretório local do usuário, em replay-lab-v1, por ID de partida. Reimportar não substitui o registro. Para o teste com dados externos, configure JJ_TEST_DEMO e, opcionalmente, JJ_TEST_BAD_DEMO e execute `CARGO_PROFILE_DEV_DEBUG=0 cargo test --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol --lib import_twice_and_reopen -- --ignored`.
+
+A janela abre na lista de partidas, que funciona sem rede. Cada item mostra os heróis, o número, a duração sem pausas, as datas e o espaço ocupado. Sem `clock-v1.jsonl`, a duração aparece como "Até", porque pode incluir pausas. O replay ainda não informa quando a partida ocorreu, e o horário do arquivo não é usado no lugar. Por isso a lista mostra "Data desconhecida" e, à parte, "Importada em", que o app grava em `import-v1.json` na importação. Reimportar uma partida antiga cria esse arquivo se ele não existir. O filtro de período usa a data da partida e recorre à de importação quando ela falta, com aviso na tela.
+
+**Excluir** apaga somente a pasta da partida em replay-lab-v1. O .dem original não é alterado. A exclusão e a importação não rodam ao mesmo tempo na mesma janela. Se sobrarem arquivos no disco, a limpeza continua na próxima abertura. Uma pasta danificada aparece sinalizada, sem impedir o uso das demais. Links para outras pastas não são seguidos.
+
+A janela tem dois visuais, escolhidos no topo e salvos no computador. **Cidade** é o padrão. **Maré** tem luz clara e escura, e o fundo avança para o lado da equipe com vantagem em souls. O estilo fica em `src/mare.css` e só vale com `data-look="tide"`.
+
+Ao abrir uma partida, a tela **Pós-jogo** mostra o placar e as mortes do jogador escolhido. "Rever" abre o replay 8 s antes. O placar e o autor de cada morte vêm de `score-v1.jsonl`. Partidas importadas com um leitor antigo mostram só o que já tinham, e reimportar o .dem completa o resto. As regras em `src/review.ts` são as do deadlock-analytics. Os limites não foram validados com jogadores, e "vale rever" não quer dizer erro. "Este sou eu" guarda o nome do jogador só neste computador.
+
+O leitor informa a causa da falha pelo código de saída: 10 para arquivo que não é replay, corrompido ou truncado, 11 para patch ou formato não suportado, 12 para partida que não é normal de 12 jogadores e 13 para erro de leitura, escrita ou espaço. Outros códigos exibem a mensagem genérica.
+
+Pendente: separar a biblioteca por conta Steam ([#44](https://github.com/axiumhq/jukejoint/issues/44)). O laboratório não tem login, então todas as partidas do usuário do sistema aparecem juntas.
+
+Na visão tática, selecione um jogador para acompanhá-lo e use Esc para voltar à visão geral. Clique em um evento para reproduzir os oito segundos anteriores. As setas avançam ou voltam dez segundos fora dos campos de formulário. As linhas indicam tirolesas, os losangos indicam estruturas e os círculos vazios menores indicam lojas. Os números são slots, com marcadores escuros para jogadores mortos. A visão é global. Reimporte o arquivo original com o leitor atualizado para acrescentar a camada tática à biblioteca antiga. Os testes de reprodução e de filtros rodam com `node --test src/replay.test.mjs src/library.test.mjs` na pasta desktop.
+
+Com a telemetria, clique no gráfico para navegar pela diferença de patrimônio. Selecione um jogador e filtre por Itens para pausar no instante de uma compra ou remoção. Remoções também ocorrem em melhorias. A recarga da ultimate é estimada e os pontos de jungle, pickups e Mid Boss são referências de posição, sem informação de disponibilidade.
+
+Antes do build, rode opcionalmente `python3 scripts/cache-replay-media.py` com curl instalado para baixar retratos e ícones da Deadlock API. O cache local fica fora do Git. Sem ele, a interface usa texto. A reprodução funciona offline.
+
+Na versão com mundo dinâmico, reimporte partidas antigas para gerar `world-v1.jsonl`. O arquivo local armazena os nomes registrados no replay mesmo quando o botão **Nomes** está desligado. Não compartilhe o arquivo se quiser preservar a privacidade dos participantes. O botão alterna a lista lateral entre heróis e jogadores. Selecione um herói para acompanhar, use a roda ou os botões de zoom e arraste o mapa ampliado. **Visão geral** restaura a câmera.
+
+Os horários da linha do tempo seguem o relógio da partida. Pausas não contam e são puladas na reprodução, nos saltos de dez segundos e na revisão de eventos. Reimporte partidas antigas para gerar `clock-v1.jsonl`. Sem esse arquivo, os horários após uma pausa ficam adiantados. A reimportação também refaz a recarga da ultimate, que tinha o mesmo desvio.
+
+**Ruas** usa a imagem opcional de Midtown da [Deadlock API](https://api.deadlock-api.com/v1/assets/map), baixada pelo script de cache. A camada abre ligada na build 10932 usada no teste. Outras versões podem divergir. O mapa usa visão global. As barras de estruturas ficam vermelhas por dois segundos após perda de vida. Círculos vazios pequenos são referências de pickup. O sinal + representa um power-up ativo. Tropas e objetivos móveis são amostrados a cada meio segundo. O filtro **Urna** identifica o transporte e estima a entrega quando o portador desaparece da sequência de amostras da urna perto do ponto oposto ao de origem.
