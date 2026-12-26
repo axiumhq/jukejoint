@@ -1,29 +1,27 @@
+import map from './replay-media/midtown.png';
+import { replays as msg } from '../../web/src/i18n/replays';
 import { memo } from 'react';
 import { buildingAt, type Landmark, type Marker, type Point } from './replay';
 
 export const color = (team: number) =>
   team === 2 ? 'var(--team-2, #ffc479)' : team === 3 ? 'var(--team-3, #7adbd5)' : '#cac0ab';
-export const side = (team: number) => (team === 2 ? 'Âmbar' : 'Safira');
-export const place: Record<string, string> = {
-  guardian: 'Guardião',
+export const side = (team: number) => (team === 2 ? msg.amber : msg.sapphire);
+export const place = (): Record<string, string> => ({
+  guardian: msg.guardian,
   walker: 'Walker',
-  base: 'Guardião da base',
-  patron: 'Patrono',
-  shop: 'Loja',
+  base: msg.base,
+  patron: msg.patron,
+  shop: msg.shop,
   shrine: 'Shrine',
-};
+});
 export const xy = (p: Point) => [500 + p.x / 23, 500 - p.y / 23] as const;
-const map = import.meta.glob<string>('./replay-media/*.png', { eager: true, query: '?url', import: 'default' })[
-  './replay-media/midtown.png'
-];
 const radius = 10752 / 23;
-export const mapAvailable = !!map;
 export function Midtown() {
   return (
-    <image href={map} x={500 - radius} y={500 - radius} width={2 * radius} height={2 * radius} opacity=".75" />
+    <image href={map} x={500 - radius} y={500 - radius} width={2 * radius} height={2 * radius} opacity="1" />
   );
 }
-const laneNames: Record<number, string> = { 1: 'Oeste', 4: 'Centro', 6: 'Leste' };
+const laneNames = (): Record<number, string> => ({ 1: msg.west, 4: msg.middle, 6: msg.east });
 const icons: Record<string, string> = {
   guardian: 'M-14 -14L0 -19 14 -14V1Q13 12 0 19Q-13 12 -14 1Z M0 -10V10',
   walker: 'M-17 -5L-11 -17H11L17 -5 11 6H-11Z M-9 6L-18 18M9 6L18 18M0 6V18M-5 -6H5',
@@ -31,6 +29,28 @@ const icons: Record<string, string> = {
   shrine: 'M-13 13H13L9 6H-9Z M0 -18L8 -6 0 3 -8 -6Z',
   patron: 'M-23 -12L-12 -3 0 -22 12 -3 23 -12 16 16H-16Z M-10 5H10',
 };
+export function MapLegend() {
+  const labels = place();
+  return (
+    <details className="map-key">
+      <summary>{msg.legend}</summary>
+      <div>
+        {Object.entries(icons).map(([kind, path]) => (
+          <span key={kind}>
+            <svg width="22" height="22" viewBox="-25 -25 50 50" aria-hidden="true">
+              <path d={path} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" />
+            </svg>
+            {labels[kind]}
+          </span>
+        ))}
+        <span>○ {msg.shop}</span>
+      </div>
+      <p>● {msg.units} · + {msg.bonus} · M Mid Boss · U {msg.urn} · R Rejuvenator</p>
+      <p>{msg.eventKey} · {msg.transactions}. {msg.red}</p>
+    </details>
+  );
+}
+
 export function Structure({ site: s, tick }: { site: Landmark; tick: number }) {
   const [x, y] = xy(s),
     v = buildingAt(s, tick),
@@ -39,12 +59,12 @@ export function Structure({ site: s, tick }: { site: Landmark; tick: number }) {
   if (s.kind === 'shop')
     return (
       <circle className="shop" cx={x} cy={y} r="7" fill="#1c2324" stroke="#b3b7a8" strokeWidth="3">
-        <title>Loja</title>
+        <title>{msg.shop}</title>
       </circle>
     );
   const phase =
     s.kind === 'patron' && v
-      ? ({ 0: 'Inicial', 2: 'Transição', 1: 'Enfraquecido' } as Record<number, string>)[v.phase]
+      ? ({ 0: msg.initial, 2: msg.transition, 1: msg.weakened } as Record<number, string>)[v.phase]
       : null;
   const w = s.kind === 'base' ? 18 : s.kind === 'patron' ? 52 : 36;
   const hit = v && tick - v.hit < 128 && !down;
@@ -52,12 +72,12 @@ export function Structure({ site: s, tick }: { site: Landmark; tick: number }) {
     <g className="structure" transform={`translate(${x} ${y})`} opacity={down ? 0.4 : 1}>
       <title>
         {[
-          place[s.kind],
+          place()[s.kind],
           side(s.team),
-          v && laneNames[v.lane],
+          v && laneNames()[v.lane],
           phase,
-          down ? 'Destruído' : v && v.hp + ' / ' + v.max + ' PV',
-          hit && 'Dano recente',
+          down ? msg.destroyed : v && v.hp + ' / ' + v.max + msg.hp,
+          hit && msg.hit,
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -103,7 +123,7 @@ export const Units = memo(function Units({ rows }: { rows: Marker[] }) {
               strokeWidth="1.6"
             >
               <title>
-                {wave ? 'Trooper · ' + side(team) : 'Jungle'} · {hp} / {max} PV
+                {wave ? 'Trooper · ' + side(team) : 'Jungle'} · {hp} / {max}{msg.hp}
               </title>
             </circle>
           );
@@ -111,11 +131,11 @@ export const Units = memo(function Units({ rows }: { rows: Marker[] }) {
         const symbol = kind === 'boss' ? 'M' : kind === 'power' ? '+' : kind === 'urn' ? 'U' : 'R';
         const label =
           kind === 'boss'
-            ? 'Mid Boss · ' + hp + ' / ' + max + ' PV'
+            ? 'Mid Boss · ' + hp + ' / ' + max + msg.hp
             : kind === 'power'
-              ? 'Power-up ativo'
+              ? msg.power
               : kind === 'urn'
-                ? 'Urna' + (slot ? ' · jogador ' + slot : '')
+                ? msg.urn + (slot ? msg.playerSlot + slot : '')
                 : 'Rejuvenator';
         return (
           <g key={key} transform={`translate(${cx} ${cy - (slot ? 50 : 0)})`}>

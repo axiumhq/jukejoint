@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { replays as msg, replayError } from '../../web/src/i18n/replays';
+import { getLocale, getServerLocale, subscribeLocale } from '../../web/src/i18n/locale';
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { MatchInfo, MatchLibrary } from './MatchLibrary';
-import { applyLook, LookSwitch, savedLook, TideBackground } from './Mare';
 import { Tactical, type View } from './Tactical';
 import { fileSize, type BrokenMatch, type Library } from './library';
 import type { Replay } from './replay';
@@ -10,7 +11,7 @@ import './replays.css';
 let activeImport: Promise<Replay | null> | null = null;
 
 export function ReplayLab() {
-  const [look, setLook] = useState(savedLook);
+  useSyncExternalStore(subscribeLocale, getLocale, getServerLocale);
   const [library, setLibrary] = useState<Library>();
   const [filter, setFilter] = useState({ hero: 0, days: 0 });
   const [selected, select] = useState<number>();
@@ -19,20 +20,7 @@ export function ReplayLab() {
   const [revision, refresh] = useState(0);
   const [busy, setBusy] = useState<'import' | 'delete' | undefined>(() => (activeImport ? 'import' : undefined));
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const tide = look.style === 'tide';
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    const prevLook = root.dataset.look;
-    const prevLight = root.dataset.light;
-    applyLook(look);
-    return () => {
-      if (prevLook === undefined) delete root.dataset.look;
-      else root.dataset.look = prevLook;
-      if (prevLight === undefined) delete root.dataset.light;
-      else root.dataset.light = prevLight;
-    };
-  }, [look]);
+  const [deleted, setDeleted] = useState<BrokenMatch>();
   const game = library?.matches.find((r) => r.match === selected);
   const empty = library && !library.matches.length && !library.broken.length;
 
@@ -42,7 +30,7 @@ export function ReplayLab() {
 
   function open(match: number) {
     setError('');
-    setNotice('');
+    setDeleted(undefined);
     setLast(match);
     setView('summary');
     select(match);
@@ -50,15 +38,15 @@ export function ReplayLab() {
 
   async function importDemo() {
     setError('');
-    setNotice('');
+    setDeleted(undefined);
     setBusy('import');
     try {
       const pending = (activeImport ??= invoke<Replay | null>('replay_import').finally(() => {
         activeImport = null;
       }));
       const result = await pending;
+      await reload();
       if (result) {
-        await reload();
         open(result.match);
         refresh((n) => n + 1);
       }
@@ -73,11 +61,11 @@ export function ReplayLab() {
 
   async function remove(item: BrokenMatch) {
     setError('');
-    setNotice('');
+    setDeleted(undefined);
     setBusy('delete');
     try {
       await invoke('replay_delete', { id: item.match, stamp: item.stamp });
-      setNotice(`Partida #${item.match} excluída. ${fileSize(item.bytes)} liberados.`);
+      setDeleted(item);
     } catch (e) {
       setError(String(e));
     }
@@ -86,13 +74,18 @@ export function ReplayLab() {
     setBusy(undefined);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Rejoin before a library read can race with import completion.
+    if (activeImport) {
+      void importDemo();
+      return;
+    }
     let active = true;
     invoke<Library>('replay_library')
       .then((rows) => {
         if (!active) return;
         setLibrary(rows);
-        if (rows.pending || activeImport) void importDemo();
+        if (rows.pending) void importDemo();
       })
       .catch((e) => active && setError(String(e)));
     return () => {
@@ -101,30 +94,27 @@ export function ReplayLab() {
   }, []);
 
   return (
-    <main className="replay-lab">
-      {tide && <TideBackground />}
+    <section className="replay-lab" aria-label="Replays">
       <header>
         <div>
-          <small>Jukejoint · Replays (Beta)</small>
-          <h1>{!game ? 'Partidas' : view === 'summary' ? 'Pós-jogo' : 'Replay tático'}</h1>
+          <h1>{!game ? 'Replays' : view === 'summary' ? msg.summary : msg.map}</h1>
         </div>
-        <LookSwitch look={look} change={setLook} />
         <button disabled={!!busy} onClick={importDemo}>
-          {busy === 'import' ? 'Importando…' : '+  Importar .dem'}
+          {busy === 'import' ? msg.importing : msg.importFile}
         </button>
       </header>
-      {error && <p role="alert">{error}</p>}
-      <div role="status">{notice && <p>{notice}</p>}</div>
-      {busy && <progress aria-label={busy === 'import' ? 'Processando replay' : 'Excluindo partida'} />}
+      {error && <p role="alert">{replayError(error)}</p>}
+      <div role="status">{deleted && <p>{msg.deleted(deleted.match, fileSize(deleted.bytes))}</p>}</div>
+      {busy && <progress aria-label={busy === 'import' ? msg.processing : msg.deleting} />}
       {game ? (
         <>
           <div className="match">
             <button autoFocus onClick={() => select(undefined)}>
-              ‹ Partidas
+              ‹ {msg.matches}
             </button>
-            <div className="switch" role="group" aria-label="Tela">
+            <div className="switch" role="group" aria-label={msg.view}>
               <button aria-pressed={view === 'summary'} onClick={() => setView('summary')}>
-                Pós-jogo
+                {msg.summary}
               </button>
               <button aria-pressed={view === 'replay'} onClick={() => setView('replay')}>
                 Replay
@@ -136,7 +126,6 @@ export function ReplayLab() {
           <Tactical
             key={game.match + '-' + revision}
             game={game}
-            tide={tide}
             measured={!!game.pauses}
             view={view}
             setView={setView}
@@ -144,9 +133,9 @@ export function ReplayLab() {
         </>
       ) : empty ? (
         <section className="empty">
-          <h2>{busy === 'import' ? 'Lendo a partida…' : 'Abra sua primeira partida'}</h2>
-          <p>Escolha um arquivo .dem descompactado de uma partida normal de Deadlock.</p>
-          <p>O resumo fica neste computador. O arquivo original permanece intacto.</p>
+          <h2>{busy === 'import' ? msg.reading : msg.first}</h2>
+          <p>{msg.choose}</p>
+          <p>{msg.local}</p>
         </section>
       ) : (
         library && (
@@ -161,6 +150,6 @@ export function ReplayLab() {
           />
         )
       )}
-    </main>
+    </section>
   );
 }

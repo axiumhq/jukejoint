@@ -6,4 +6,6 @@
 /dist/
 /out/
 /node_modules/
-/src/replay-media/
+/src/replay-media/*
+!/src/replay-media/hero-*.webp
+!/src/replay-media/midtown.png
