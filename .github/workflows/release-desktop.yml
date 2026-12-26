@@ -62,7 +62,7 @@ jobs:
         with:
           repository: axiumhq/deadlock-replay
           path: .deadlock-replay
-          token: ${{ secrets.DEADLOCK_REPLAY_TOKEN || github.token }}
+          ssh-key: ${{ secrets.DEADLOCK_REPLAY_DEPLOY_KEY }}
           persist-credentials: false
 
       - name: Set up Java for replay reader
