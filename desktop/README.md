@@ -276,8 +276,10 @@ está.
 ## Atualizações e instalador de release
 
 O workflow de release gera um instalador NSIS e o pacote assinado do updater. O app consulta a
-release mais recente ao abrir, baixa a atualização em segundo plano e oferece **Reiniciar e
-atualizar** quando termina. A instalação é passiva e reabre o app. Para publicar, cadastre no
+release mais recente ao abrir. Por padrão, a instalação começa ao clicar em **Atualizar** ao lado
+do avatar. No menu da paleta, marque **Atualizar automaticamente** para instalar novas versões
+ao abrir o app e reiniciar. A preferência fica salva neste computador. Se a instalação falhar,
+o botão manual continua disponível. Para publicar, cadastre no
 GitHub Actions o secret `TAURI_SIGNING_PRIVATE_KEY` com o conteúdo de `tools/jukejoint-updater.key`;
 essa chave privada não entra no git e precisa ser guardada em backup. A senha da chave é vazia, então
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` pode ficar sem valor.

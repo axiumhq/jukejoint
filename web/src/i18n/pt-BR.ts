@@ -98,6 +98,16 @@ export const ptBR = {
     friend: 'da sua lista',
     count: (n: number) => (n === 0 ? 'Nenhum resultado' : n === 1 ? '1 resultado' : `${n} resultados`),
   },
+  updates: {
+    settings: 'Tema, idioma e atualizações',
+    title: 'Atualizações',
+    automatic: 'Atualizar automaticamente',
+    hint: 'Ao abrir, o app instala a nova versão e reinicia.',
+    saveFailed: 'Não foi possível salvar a preferência neste computador.',
+    failed: 'Não foi possível instalar a atualização. Clique em Atualizar para tentar de novo.',
+    install: (version: string) => `Atualizar v${version}`,
+    installing: 'Atualizando…',
+  },
   theme: {
     title: 'Tema',
     button: 'Tema e idioma',

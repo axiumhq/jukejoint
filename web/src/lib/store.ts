@@ -21,3 +21,12 @@ export function writePref(key: string, value: unknown) {
     /* sem storage: a escolha vale só nesta visita */
   }
 }
+
+export function autoUpdateEnabled() {
+  return readPref<unknown>('autoUpdate', false) === true;
+}
+
+export function saveAutoUpdate(enabled: boolean) {
+  writePref('autoUpdate', enabled);
+  return autoUpdateEnabled() === enabled;
+}

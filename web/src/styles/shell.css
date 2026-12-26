@@ -1602,3 +1602,24 @@ html.is-desktop .frame {
   border-radius: 50%;
   background: var(--acc);
 }
+
+.theme-menu:has(.auto-update) {
+  width: min(310px, calc(100vw - 32px));
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+}
+.auto-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--tx-2);
+  border-radius: 4px;
+}
+.auto-update[aria-checked='true'] .auto-check {
+  color: var(--acc-ink);
+  background: var(--acc);
+  border-color: var(--acc);
+}
+.auto-update small { color: var(--tx-2); }
