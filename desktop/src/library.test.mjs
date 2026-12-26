@@ -1,3 +1,4 @@
+import { setLocale } from '../../web/src/i18n/locale.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileSize, filterMatches, heroIds, periodDate } from './library.ts';
@@ -39,6 +40,9 @@ test('matches without any date are counted, not guessed', () => {
 });
 test('hero options and sizes', () => {
   assert.deepEqual(heroIds(items), [10, 11, 12]);
+  setLocale('en');
+  assert.equal(fileSize(18_340_000), '18.3 MB');
+  setLocale('pt-BR');
   assert.deepEqual([0, 999, 1_500, 18_340_000, 2_000_000_000].map(fileSize), [
     '0 B',
     '999 B',

@@ -120,6 +120,7 @@ jobs:
       - run: npm ci --prefix web
       - run: npm ci --prefix desktop
       - run: npm run typecheck --prefix desktop
+      - run: node --test desktop/src/*.test.mjs
 
   desktop:
     needs: detect

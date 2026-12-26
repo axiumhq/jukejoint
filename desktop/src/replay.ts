@@ -32,7 +32,7 @@ export type Landmark = Point & { id: number; kind: string; team: number; end: nu
 export type Trade = { id: number; removed: boolean };
 /** Killer zero is anything but a player. */
 export type Kill = { killer: number; helpers: number[]; ability: number };
-export type Moment = { tick: number; slot: number; site?: Landmark; trade?: Trade; urn?: string; kill?: Kill };
+export type Moment = { tick: number; slot: number; site?: Landmark; trade?: Trade; urn?: 'carry' | 'delivery'; kill?: Kill };
 export type Vital = {
   tick: number;
   hp: number;
@@ -92,7 +92,7 @@ export function parseFrames(text: string, game: Replay) {
   const locations: (Point & { kind: string })[] = [];
   const pauses: Pause[] = [];
   const camps = new Map<string, Point & { kind: string }>();
-  const invalid = new Error('Dados de reprodução inválidos. Importe o arquivo novamente.');
+  const invalid = new Error('frames');
   for (const line of text.split('\n')) {
     if (!line) continue;
     const row = JSON.parse(line);
@@ -341,7 +341,7 @@ function urnEvents(world: Map<number, Marker[]>) {
     }
     if (urn) {
       if (!last && !urn[7]) start = { x: urn[2], y: urn[3] };
-      if (urn[7] && urn[7] !== last?.[7]) result.push({ tick, slot: urn[7], urn: 'Transporte' });
+      if (urn[7] && urn[7] !== last?.[7]) result.push({ tick, slot: urn[7], urn: 'carry' });
     } else {
       if (
         last?.[7] &&
@@ -349,7 +349,7 @@ function urnEvents(world: Map<number, Marker[]>) {
         Math.abs(start.x) > 5000 &&
         Math.hypot(last[2] + start.x, last[3] + start.y) < 650
       ) {
-        result.push({ tick, slot: last[7], urn: 'Entrega provável' });
+        result.push({ tick, slot: last[7], urn: 'delivery' });
       }
       start = undefined;
     }

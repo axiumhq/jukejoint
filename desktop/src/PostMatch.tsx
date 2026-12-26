@@ -1,30 +1,32 @@
-import { useMemo, useState } from 'react';
+import { replays as msg } from '../../web/src/i18n/replays';
+import { getLocale } from '../../web/src/i18n/locale';
+import { useMemo } from 'react';
 import { heroes } from './heroes';
 import { items } from './items';
-import { imageFor } from './MatchPanel';
-import { rememberMe, savedMe } from './me';
-import { clock, matchTick, type Moment, type Replay, type Scene } from './replay';
+import { LineReport, Duels } from './LineReport';
+import { rememberMe } from './me';
+import type { View } from './Tactical';
+import { imageFor, itemName } from './MatchPanel';
+import { clock, inventoryAt, matchTick, type Moment, type Replay, type Scene } from './replay';
 import { describe, matchEnd, reviewDeaths, scoreboard, type DeathReview, type Line, type Verdict } from './review';
 import { color, side } from './WorldMap';
 
-const format = new Intl.NumberFormat('pt-BR');
-const num = (n: number | null | undefined) => (n == null ? '—' : format.format(n));
-const list = new Intl.ListFormat('pt-BR');
-const verdicts: Record<Verdict, string> = {
-  review: 'Vale rever',
-  trade: 'Provável troca',
-  unclear: 'Sem conclusão',
-};
-const levels = { low: 'confiança baixa', medium: 'confiança média' };
+const num = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString(getLocale()));
+const verdicts = (): Record<Verdict, string> => ({
+  review: msg.worth,
+  trade: msg.trade,
+  unclear: msg.unclear,
+});
+const levels = () => ({ low: msg.low, medium: msg.medium });
 
-const columns: [label: string, title: string, value: (l: Line) => number | null | undefined][] = [
-  ['Souls', 'Patrimônio no fim da partida', (l) => l.worth],
-  ['Por min', 'Souls por minuto', (l) => l.perMinute],
-  ['Dano', 'Dano em heróis', (l) => l.score?.damage],
-  ['Objetivos', 'Dano em objetivos', (l) => l.score?.objective],
-  ['Cura', 'Cura total', (l) => l.score?.healing],
+const getColumns = (): [label: string, title: string, value: (l: Line) => number | null | undefined][] => [
+  ['Souls', msg.netWorth, (l) => l.worth],
+  [msg.perMinute, msg.spm, (l) => l.perMinute],
+  [msg.damage, msg.heroDamage, (l) => l.score?.damage],
+  [msg.objectives, msg.objectiveDamage, (l) => l.score?.objective],
+  [msg.healing, msg.totalHealing, (l) => l.score?.healing],
   ['LH', 'Last hits', (l) => l.score?.lastHits],
-  ['Denies', 'Orbes negados', (l) => l.score?.denies],
+  ['Denies', msg.denies, (l) => l.score?.denies],
 ];
 
 function Board({
@@ -40,6 +42,7 @@ function Board({
   select: (slot: number) => void;
   toReview: (slot: number) => number;
 }) {
+  const columns = getColumns();
   const best = columns.map(([, , value]) => Math.max(...lines.map((l) => value(l) ?? 0)));
   return (
     <table className="board">
@@ -49,21 +52,22 @@ function Board({
             <th scope="col" style={{ color: color(team) }}>
               {side(team)}
             </th>
-            <th scope="col" title="Abates, mortes e assistências">
-              A / M / A
+            <th scope="col" title={msg.kda}>
+              {msg.abbr}
             </th>
             {columns.map(([label, title]) => (
               <th key={label} scope="col" title={title}>
                 {label}
               </th>
             ))}
-            <th scope="col" title="Mortes que valem rever">
-              Rever
+            <th scope="col" title={msg.reviewDeaths}>
+              {msg.review}
             </th>
           </tr>
           {lines
             .filter((l) => l.team === team)
             .map((l) => {
+              const player = scene.tracks[l.slot - 1]?.name;
               const image = imageFor('hero', l.hero);
               const deaths = scene.events.filter((e) => !e.site && e.slot === l.slot).length;
               return (
@@ -71,7 +75,10 @@ function Board({
                   <th scope="row">
                     <button aria-pressed={l.slot === selected}>
                       {image && <img src={image} alt="" />}
-                      <span>{heroes[l.hero] ?? '#' + l.hero}</span>
+                      <span className="identity">
+                        {player && <bdi title={player}>{player}</bdi>}
+                        <span>{heroes[l.hero] ?? '#' + l.hero}</span>
+                      </span>
                     </button>
                   </th>
                   <td>{l.score ? `${l.score.kills} / ${l.score.deaths} / ${l.score.assists}` : `— / ${deaths} / —`}</td>
@@ -98,38 +105,44 @@ function Death({
   moment,
   time,
   name,
+  portrait,
   watch,
 }: {
   item: DeathReview;
   moment: Moment;
   time: string;
   name: (slot: number) => string;
+  portrait?: string;
   watch: () => void;
 }) {
   const text = describe(item, name);
   const kill = moment.kill;
   // The catalogue only has items. An ability stays unnamed instead of showing a number.
-  const weapon = kill && items[kill.ability];
+  const weapon = kill && items[kill.ability] && itemName(kill.ability);
   return (
     <li className={item.verdict}>
       <div>
         <time>{time}</time>
-        <strong>
-          {!kill ? 'Autor não registrado' : kill.killer ? 'Abatido por ' + name(kill.killer) : 'Abatido fora de duelo'}
-        </strong>
-        <button onClick={watch} aria-label={`Rever a morte de ${time} no mapa`}>
-          Rever
+        {portrait && <img width="36" height="36" src={portrait} alt="" />}
+        <strong>{!kill ? msg.unknownKiller : kill.killer ? msg.killedBy + name(kill.killer) : msg.otherDeath}</strong>
+        <button onClick={watch} aria-label={msg.watch(time)}>
+          {msg.review}
         </button>
       </div>
       {kill && (weapon || kill.helpers.length > 0) && (
-        <p>{[weapon && `Com ${weapon}.`, kill.helpers.length && `Ajuda de ${list.format(kill.helpers.map(name))}.`]
+        <p>
+          {[
+            weapon && msg.weapon(weapon),
+            kill.helpers.length && msg.help(new Intl.ListFormat(getLocale()).format(kill.helpers.map(name))),
+          ]
             .filter(Boolean)
-            .join(' ')}</p>
+            .join(' ')}
+        </p>
       )}
       <p>{[text.reason, ...text.objectives].join(' ')}</p>
       <small>
-        {verdicts[item.verdict]}
-        {item.confidence && ', ' + levels[item.confidence]}
+        {verdicts()[item.verdict]}
+        {item.confidence && ', ' + levels()[item.confidence]}
       </small>
       {item.verdict !== 'unclear' && text.doubts.length > 0 && <small>{text.doubts.join(' ')}</small>}
     </li>
@@ -140,7 +153,11 @@ export function PostMatch({
   scene,
   game,
   measured,
-  selected: savedSlot,
+  view,
+  analyze,
+  selected,
+  me,
+  setMe,
   onSelect,
   wanted,
   onWanted,
@@ -150,21 +167,16 @@ export function PostMatch({
   game: Replay;
   /** Whether the reader recorded the match clock. */
   measured: boolean;
-  selected?: number;
-  onSelect?: (slot: number) => void;
+  view: Exclude<View, 'replay'>;
+  analyze: () => void;
+  selected: number;
+  me: string | null;
+  setMe: (name: string | null) => void;
+  onSelect: (slot: number) => void;
   wanted?: boolean;
-  onWanted?: (wanted: boolean | undefined) => void;
+  onWanted: (wanted: boolean | undefined) => void;
   watch: (moment: Moment) => void;
 }) {
-  const [me, setMe] = useState(savedMe);
-  const [localSelected, setLocalSelected] = useState(
-    () => scene.tracks.find((t) => t.name && t.name === me)?.slot ?? 1,
-  );
-  const [localWanted, setLocalWanted] = useState<boolean>();
-  const selected = savedSlot ?? localSelected;
-  const choose = onSelect ?? setLocalSelected;
-  const wantedAll = onWanted ? wanted : localWanted;
-  const showAll = onWanted ?? setLocalWanted;
   const reviews = useMemo(() => reviewDeaths(scene, game, measured), [scene, game, measured]);
   const lines = useMemo(() => scoreboard(scene, game), [scene, game]);
   const moments = useMemo(() => scene.events.filter((e) => !e.site), [scene]);
@@ -178,7 +190,9 @@ export function PostMatch({
   const kills3 = teamScored(3);
   const name = (slot: number) => {
     const hero = game.heroes[slot - 1]?.[1];
-    return hero ? (heroes[hero] ?? 'Herói #' + hero) : 'Desconhecido';
+    const character = hero ? (heroes[hero] ?? msg.heroId + hero) : msg.unknown;
+    const player = scene.tracks[slot - 1]?.name;
+    return player ? player + ' · ' + character : character;
   };
   const time = (tick: number) => clock(matchTick(scene.pauses, tick) / game.hz);
   const sum = (team: number, value: (l: Line) => number | null | undefined) =>
@@ -188,7 +202,7 @@ export function PostMatch({
   const mine = reviews.map((item, i) => ({ item, moment: moments[i]! })).filter((d) => d.item.slot === selected);
   const worth = mine.filter((d) => d.item.verdict === 'review');
   // Without a highlighted death, start with the whole list instead of an empty one.
-  const all = wantedAll ?? !worth.length;
+  const all = wanted ?? !worth.length;
   const shown = all ? mine : worth;
   const killers = new Map<number, number>();
   for (const { moment } of mine) {
@@ -196,33 +210,24 @@ export function PostMatch({
     if (id) killers.set(id, (killers.get(id) ?? 0) + 1);
   }
   const [nemesis] = [...killers].sort((a, b) => b[1] - a[1]);
-  const isMe = !!track.name && track.name === me;
-
-  function select(slot: number) {
-    choose(slot);
-    showAll(undefined);
-  }
-
-  function remember() {
-    setMe(rememberMe(isMe ? null : track.name!));
-  }
+  const duplicate = scene.tracks.some((t) => t !== track && t.name === track.name);
+  const isMe = !duplicate && !!track.name && track.name === me;
+  const inventory = view === 'board' ? inventoryAt(track, end?.tick ?? game.ticks) : [];
 
   return (
     <div className="post-match">
-      <section className="result" aria-label="Resultado">
-        <h2 style={{ color: end && color(end.winner) }}>
-          {end ? 'Vitória da equipe ' + side(end.winner) : 'Resultado não registrado'}
-        </h2>
+      <section className="result" aria-label={msg.result}>
+        <h2 style={{ color: end && color(end.winner) }}>{end ? msg.win + side(end.winner) : msg.noResult}</h2>
         <dl>
           <div>
-            <dt>Duração</dt>
-            <dd>{(measured ? '' : 'Até ') + time(end?.tick ?? game.ticks)}</dd>
+            <dt>{msg.duration}</dt>
+            <dd>{(measured ? '' : msg.until) + time(end?.tick ?? game.ticks)}</dd>
           </div>
           {(kills2 || kills3) && (
             <div>
-              <dt>Abates</dt>
+              <dt>{msg.kills}</dt>
               <dd>
-                <b style={{ color: color(2) }}>{kills2 ? sum(2, (l) => l.score?.kills) : '—'}</b> a{' '}
+                <b style={{ color: color(2) }}>{kills2 ? sum(2, (l) => l.score?.kills) : '—'}</b> :{' '}
                 <b style={{ color: color(3) }}>{kills3 ? sum(3, (l) => l.score?.kills) : '—'}</b>
               </dd>
             </div>
@@ -231,63 +236,132 @@ export function PostMatch({
             <div>
               <dt>Souls</dt>
               <dd>
-                <b style={{ color: color(2) }}>{num(sum(2, (l) => l.worth))}</b> a{' '}
+                <b style={{ color: color(2) }}>{num(sum(2, (l) => l.worth))}</b> :{' '}
                 <b style={{ color: color(3) }}>{num(sum(3, (l) => l.worth))}</b>
               </dd>
             </div>
           )}
         </dl>
       </section>
-      <section className="scores" aria-label="Placar">
-        <Board
-          lines={lines}
-          scene={scene}
-          selected={selected}
-          select={select}
-          toReview={(slot) => reviews.filter((r) => r.slot === slot && r.verdict === 'review').length}
-        />
-        {!scored && <p>Reimporte o .dem com o leitor atualizado para ver abates, dano e quem causou cada morte.</p>}
-      </section>
-      <section className="deaths" aria-label={'Mortes de ' + name(selected)}>
-        <header>
-          <h2>{name(selected)}</h2>
-          {track.name && (
-            <button aria-pressed={isMe} onClick={remember} title="O app abre as próximas partidas neste jogador">
-              {isMe ? 'Este sou eu ✓' : 'Este sou eu'}
-            </button>
-          )}
-        </header>
-        <p>
-          {mine.length === 0
-            ? 'Nenhuma morte nesta partida.'
-            : `Fora de jogo por ${clock(line.dead)}.` +
-              (nemesis && nemesis[1] > 1 ? ` ${name(nemesis[0])} causou ${nemesis[1]} das ${mine.length} mortes.` : '')}
-        </p>
-        {mine.length > 0 && (
-          <div className="switch" role="group" aria-label="Mortes exibidas">
-            <button aria-pressed={!all} onClick={() => showAll(false)}>
-              Vale rever ({worth.length})
-            </button>
-            <button aria-pressed={all} onClick={() => showAll(true)}>
-              Todas ({mine.length})
-            </button>
-          </div>
+      <div className="match-player">
+        <div className="player-choice" style={{ color: color(track.team) }}>
+          {imageFor('hero', track.hero) && <img src={imageFor('hero', track.hero)} alt="" />}
+          <select value={selected} aria-label={msg.players} onChange={(e) => onSelect(+e.target.value)}>
+            {[2, 3].map((team) => (
+              <optgroup key={team} label={side(team)}>
+                {scene.tracks
+                  .filter((t) => t.team === team)
+                  .map((t) => (
+                    <option key={t.slot} value={t.slot}>
+                      {name(t.slot)}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        {track.name && (
+          <button
+            disabled={duplicate}
+            aria-pressed={isMe}
+            title={duplicate ? msg.duplicate : msg.remember}
+            onClick={() => setMe(rememberMe(isMe ? null : track.name!))}
+          >
+            {isMe ? msg.selectedMe : msg.me}
+          </button>
         )}
-        <ol key={selected + String(all)} tabIndex={0} aria-label="Lista de mortes">
-          {shown.map(({ item, moment }) => (
-            <Death
-              key={item.tick}
-              item={item}
-              moment={moment}
-              time={time(item.tick)}
-              name={name}
-              watch={() => watch(moment)}
+        {view !== 'analysis' && (
+          <button className="primary" onClick={analyze}>
+            {msg.analyze} ({mine.length})
+          </button>
+        )}
+      </div>
+      {view === 'report' && (
+        <LineReport
+          scene={scene}
+          game={game}
+          selected={selected}
+          lines={lines}
+          select={onSelect}
+          watch={watch}
+          name={name}
+        />
+      )}
+      {view === 'board' && (
+        <div className="match-board">
+          <section className="scores" aria-label={msg.board}>
+            <p>{msg.boardHelp}</p>
+            {!scene.tracks.some((t) => t.name) && <p>{msg.noNames}</p>}
+            <Board
+              lines={lines}
+              scene={scene}
+              selected={selected}
+              select={onSelect}
+              toReview={(slot) => reviews.filter((r) => r.slot === slot && r.verdict === 'review').length}
             />
-          ))}
-        </ol>
-        {mine.length > 0 && !shown.length && <p>Nenhuma se destacou pelos dados do replay.</p>}
-        <small>“Vale rever” não quer dizer erro. O replay não mostra o que a pessoa via.</small>
-      </section>
+            {!scored && <p>{msg.rescore}</p>}
+          </section>
+          <div className="board-detail">
+            <section>
+              <h2>
+                {msg.inventory} · {heroes[track.hero]}
+              </h2>
+              <ul>
+                {inventory.map((id, i) => (
+                  <li key={i}>
+                    {imageFor('item', id) && <img src={imageFor('item', id)} alt="" />}
+                    {itemName(id)}
+                  </li>
+                ))}
+              </ul>
+              {!inventory.length && <p>{track.trades.length ? msg.noItems : msg.noInventory}</p>}
+            </section>
+            <Duels scene={scene} game={game} selected={selected} name={name} />
+          </div>
+        </div>
+      )}
+      {view === 'analysis' && (
+        <section className="deaths" aria-label={msg.deathsOf + name(selected)}>
+          <header>
+            <h2>{name(selected)}</h2>
+          </header>
+          <p>
+            {mine.length === 0
+              ? line.score?.deaths
+                ? msg.missingTime
+                : msg.noDeaths
+              : msg.dead(clock(line.dead)) +
+                (nemesis && nemesis[1] > 1 ? msg.nemesis(name(nemesis[0]), nemesis[1], mine.length) : '')}
+          </p>
+          {mine.length > 0 && (
+            <div className="switch" role="group" aria-label={msg.shown}>
+              <button aria-pressed={!all} onClick={() => onWanted(false)}>
+                {msg.worth} ({worth.length})
+              </button>
+              <button aria-pressed={all} onClick={() => onWanted(true)}>
+                {msg.all} ({mine.length})
+              </button>
+            </div>
+          )}
+          <ol key={selected + String(all)} tabIndex={0} aria-label={msg.list}>
+            {shown.map(({ item, moment }) => (
+              <Death
+                key={item.tick}
+                item={item}
+                moment={moment}
+                time={time(item.tick)}
+                name={name}
+                portrait={
+                  moment.kill?.killer ? imageFor('hero', scene.tracks[moment.kill.killer - 1]!.hero) : undefined
+                }
+                watch={() => watch(moment)}
+              />
+            ))}
+          </ol>
+          {mine.length > 0 && !shown.length && <p>{msg.none}</p>}
+          <small>{msg.caution}</small>
+        </section>
+      )}
     </div>
   );
 }
