@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useFriends, useLiveStats, useMediaQuery } from '../hooks';
 import { formatNumber, t } from '../i18n';
 import { live as L } from '../i18n/live';
-import { desktop, IN_DESKTOP } from '../lib/desktop';
+import { IN_DESKTOP } from '../lib/desktop';
 import { friendsIn } from '../lib/friends';
 import { handoffState, roster } from '../lib/room';
 import { useSession } from '../state/session';
@@ -197,6 +197,49 @@ function Account() {
   );
 }
 
+/** Indicador discreto de atualização disponível no app desktop, ao lado do avatar. */
+function UpdateButton() {
+  const { pushToast } = useSession();
+  const [update, setUpdate] = useState<{ version: string; downloadAndInstall: () => Promise<void> } | null>(null);
+  const [installing, setInstalling] = useState(false);
+
+  useEffect(() => {
+    if (!IN_DESKTOP) return;
+    let active = true;
+    void import('@tauri-apps/plugin-updater')
+      .then(({ check }) => check())
+      .then((found) => {
+        if (active && found) setUpdate(found);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!update) return null;
+  const install = () => {
+    if (installing) return;
+    setInstalling(true);
+    void update.downloadAndInstall().catch(() => {
+      setInstalling(false);
+      pushToast('Não foi possível instalar a atualização agora.');
+    });
+  };
+  return (
+    <button
+      type="button"
+      className="tb-update"
+      disabled={installing}
+      onClick={install}
+      title={`Atualizar para v${update.version}`}
+    >
+      <span className="tb-update-dot" aria-hidden="true" />
+      <span>{installing ? 'Atualizando…' : `Atualizar v${update.version}`}</span>
+    </button>
+  );
+}
+
 /** A barra de topo: wordmark (só sem a lateral), busca (Ctrl K), ao vivo ou pílula da sala, tema e idioma, e conta. */
 export function TopBar({ inert }: { inert?: boolean }) {
   const { hereId, joiningId } = useSession();
@@ -226,6 +269,7 @@ export function TopBar({ inert }: { inert?: boolean }) {
       <span className="tb-theme">
         <ThemeMenu />
       </span>
+      <UpdateButton />
       <Account />
     </header>
   );
@@ -264,19 +308,13 @@ function NavItems({ items = IN_DESKTOP ? navItems().filter((n) => !n.webOnly) : 
 }
 
 function ReplaysAction({ compact }: { compact?: boolean }) {
-  const { pushToast } = useSession();
   if (!IN_DESKTOP) return null;
-  const open = () => {
-    void desktop.openReplaysWindow().catch((e: { message?: string }) => {
-      pushToast(e?.message || 'Não foi possível abrir Replays.');
-    });
-  };
   return (
-    <button type="button" className={compact ? 'bn-replays' : 'nav-action'} onClick={open}>
+    <NavLink to="/replays" className={compact ? 'bn-replays' : undefined}>
       <Icon name="navToday" />
       <span className="nav-t">Replays</span>
       {!compact && <span className="nav-beta">Beta</span>}
-    </button>
+    </NavLink>
   );
 }
 

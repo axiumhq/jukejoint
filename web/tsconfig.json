@@ -15,6 +15,13 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@desktop/*": ["../desktop/src/*"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "@tauri-apps/api/*": ["./node_modules/@tauri-apps/api/*"]
+    },
     "types": ["vite/client"]
   },
   "include": ["src"]
