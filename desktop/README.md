@@ -329,7 +329,7 @@ Na visão tática, selecione um jogador para acompanhá-lo e use Esc para voltar
 
 Com a telemetria, clique no gráfico para navegar pela diferença de patrimônio. Selecione um jogador e filtre por Itens para pausar no instante de uma compra ou remoção. Remoções também ocorrem em melhorias. A recarga da ultimate é estimada e os pontos de jungle, pickups e Mid Boss são referências de posição, sem informação de disponibilidade.
 
-Antes do build, rode opcionalmente `python3 scripts/cache-replay-media.py` com curl instalado para baixar retratos e ícones da Deadlock API. O cache local fica fora do Git. Sem ele, a interface usa texto. A reprodução funciona offline.
+Os retratos de heróis e o minimapa de Midtown em `src/replay-media` vêm da Deadlock API e acompanham o app offline. Para completar o catálogo local com ícones de itens, rode `python3 scripts/cache-replay-media.py` antes do build. O cache de itens fica fora do Git.
 
 Na versão com mundo dinâmico, reimporte partidas antigas para gerar `world-v1.jsonl`. O arquivo local armazena os nomes registrados no replay mesmo quando a lista mostra só os heróis. Não compartilhe o arquivo se quiser preservar a privacidade dos participantes. O botão alterna a lista lateral entre heróis e jogadores. Selecione um herói para acompanhar, use a roda ou os botões de zoom e arraste o mapa ampliado. **Visão geral** restaura a câmera.
 

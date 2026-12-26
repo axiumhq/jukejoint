@@ -1,3 +1,4 @@
+import map from './replay-media/midtown.png';
 import { replays as msg } from '../../web/src/i18n/replays';
 import { memo } from 'react';
 import { buildingAt, type Landmark, type Marker, type Point } from './replay';
@@ -14,14 +15,10 @@ export const place = (): Record<string, string> => ({
   shrine: 'Shrine',
 });
 export const xy = (p: Point) => [500 + p.x / 23, 500 - p.y / 23] as const;
-const map = import.meta.glob<string>('./replay-media/*.png', { eager: true, query: '?url', import: 'default' })[
-  './replay-media/midtown.png'
-];
 const radius = 10752 / 23;
-export const mapAvailable = !!map;
 export function Midtown() {
   return (
-    <image href={map} x={500 - radius} y={500 - radius} width={2 * radius} height={2 * radius} opacity=".75" />
+    <image href={map} x={500 - radius} y={500 - radius} width={2 * radius} height={2 * radius} opacity="1" />
   );
 }
 const laneNames = (): Record<number, string> => ({ 1: msg.west, 4: msg.middle, 6: msg.east });

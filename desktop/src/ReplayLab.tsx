@@ -94,7 +94,7 @@ export function ReplayLab() {
   }, []);
 
   return (
-    <main className="replay-lab">
+    <section className="replay-lab" aria-label="Replays">
       <header>
         <div>
           <h1>{!game ? 'Replays' : view === 'summary' ? msg.summary : msg.map}</h1>
@@ -150,6 +150,6 @@ export function ReplayLab() {
           />
         )
       )}
-    </main>
+    </section>
   );
 }

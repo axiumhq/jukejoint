@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { heroes } from './heroes.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseFrames, position, reviewStart } from './replay.ts';
@@ -140,4 +142,12 @@ test('urn delivery requires consecutive samples and an opposite endpoint', () =>
   const again = [urn(32, -6500, 0), urn(64, 6400, 1), ['world', 96, 32, []], urn(128, 6400, 2), ['world', 160, 32, []]];
   const { urns } = parseFrames(text([...data, ...again]), game);
   assert.equal(urns.filter((e) => e.urn === 'delivery').length, 1);
+});
+
+test('offline map and every known hero portrait ship with the replay viewer', () => {
+  const media = (name) => readFileSync(new URL('./replay-media/' + name, import.meta.url));
+  assert.equal(media('midtown.png').toString('ascii', 1, 4), 'PNG');
+  for (const id of Object.keys(heroes)) {
+    assert.equal(media('hero-' + id + '.webp').toString('ascii', 8, 12), 'WEBP', heroes[id]);
+  }
 });
