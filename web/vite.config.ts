@@ -53,7 +53,15 @@ function routePreload(): Plugin {
 
 export default defineConfig({
   plugins: [react(), routePreload()],
-  resolve: { alias: { '@desktop': desktopSrc } },
+  resolve: {
+    alias: {
+      '@desktop': desktopSrc,
+      react: fileURLToPath(new URL('./node_modules/react', import.meta.url)),
+      'react-dom': fileURLToPath(new URL('./node_modules/react-dom', import.meta.url)),
+      '@tauri-apps/api': fileURLToPath(new URL('./node_modules/@tauri-apps/api', import.meta.url)),
+    },
+    dedupe: ['react', 'react-dom', '@tauri-apps/api'],
+  },
   test: { setupFiles: ['./src/test/setup.ts'] },
   server: { port: 5173, fs: { allow: ['.', desktopSrc] } },
   preview: { port: 4173 },
