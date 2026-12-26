@@ -1,4 +1,3 @@
-import { replays as msg } from '../../web/src/i18n/replays.ts';
 import type { Score } from './review.ts';
 
 export type Replay = {
@@ -93,7 +92,7 @@ export function parseFrames(text: string, game: Replay) {
   const locations: (Point & { kind: string })[] = [];
   const pauses: Pause[] = [];
   const camps = new Map<string, Point & { kind: string }>();
-  const invalid = new Error(msg.errors.frames);
+  const invalid = new Error('frames');
   for (const line of text.split('\n')) {
     if (!line) continue;
     const row = JSON.parse(line);

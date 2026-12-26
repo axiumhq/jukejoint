@@ -261,7 +261,6 @@ export const replays = new Proxy(ptReplays, {
   },
 });
 
-export function replayError(error: unknown) {
-  const key = String(error);
+export function replayError(key: string) {
   return Object.hasOwn(replays.errors, key) ? replays.errors[key as keyof typeof replays.errors] : key;
 }

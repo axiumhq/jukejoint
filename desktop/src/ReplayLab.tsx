@@ -20,7 +20,7 @@ export function ReplayLab() {
   const [revision, refresh] = useState(0);
   const [busy, setBusy] = useState<'import' | 'delete' | undefined>(() => (activeImport ? 'import' : undefined));
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [deleted, setDeleted] = useState<BrokenMatch>();
   const game = library?.matches.find((r) => r.match === selected);
   const empty = library && !library.matches.length && !library.broken.length;
 
@@ -30,7 +30,7 @@ export function ReplayLab() {
 
   function open(match: number) {
     setError('');
-    setNotice('');
+    setDeleted(undefined);
     setLast(match);
     setView('summary');
     select(match);
@@ -38,7 +38,7 @@ export function ReplayLab() {
 
   async function importDemo() {
     setError('');
-    setNotice('');
+    setDeleted(undefined);
     setBusy('import');
     try {
       const pending = (activeImport ??= invoke<Replay | null>('replay_import').finally(() => {
@@ -51,7 +51,7 @@ export function ReplayLab() {
         refresh((n) => n + 1);
       }
     } catch (e) {
-      setError(replayError(e));
+      setError(String(e));
       await reload().catch(() => {});
       refresh((n) => n + 1);
     } finally {
@@ -61,16 +61,16 @@ export function ReplayLab() {
 
   async function remove(item: BrokenMatch) {
     setError('');
-    setNotice('');
+    setDeleted(undefined);
     setBusy('delete');
     try {
       await invoke('replay_delete', { id: item.match, stamp: item.stamp });
-      setNotice(msg.deleted(item.match, fileSize(item.bytes)));
+      setDeleted(item);
     } catch (e) {
-      setError(replayError(e));
+      setError(String(e));
     }
     // A failed deletion can still have changed the library.
-    await reload().catch((e) => setError(replayError(e)));
+    await reload().catch((e) => setError(String(e)));
     setBusy(undefined);
   }
 
@@ -87,7 +87,7 @@ export function ReplayLab() {
         setLibrary(rows);
         if (rows.pending) void importDemo();
       })
-      .catch((e) => active && setError(replayError(e)));
+      .catch((e) => active && setError(String(e)));
     return () => {
       active = false;
     };
@@ -103,8 +103,8 @@ export function ReplayLab() {
           {busy === 'import' ? msg.importing : msg.importFile}
         </button>
       </header>
-      {error && <p role="alert">{error}</p>}
-      <div role="status">{notice && <p>{notice}</p>}</div>
+      {error && <p role="alert">{replayError(error)}</p>}
+      <div role="status">{deleted && <p>{msg.deleted(deleted.match, fileSize(deleted.bytes))}</p>}</div>
       {busy && <progress aria-label={busy === 'import' ? msg.processing : msg.deleting} />}
       {game ? (
         <>

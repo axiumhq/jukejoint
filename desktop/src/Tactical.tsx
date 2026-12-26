@@ -111,8 +111,8 @@ function MapView({
         viewBox={`${origin(cx)} ${origin(cy)} ${span} ${span}`}
       >
         <Terrain scene={scene} detail={detail} />
-        <MapReferences scene={scene} />
-        {rows && <Units rows={rows} />}
+        <MapReferences key={getLocale()} scene={scene} />
+        {rows && <Units key={getLocale()} rows={rows} />}
         {scene.sites.map((s) => (
           <Structure key={s.id} site={s} tick={tick} />
         ))}
@@ -616,13 +616,13 @@ export function Tactical({
         if (active) setScene(parseFrames(new TextDecoder().decode(bytes), game));
       })
       .catch((e) => {
-        if (active) fail(replayError(e));
+        if (active) fail(e instanceof Error ? 'frames' : String(e));
       });
     return () => {
       active = false;
     };
   }, [game]);
-  if (!scene) return <p role="status">{error || msg.loading}</p>;
+  if (!scene) return <p role="status">{error ? replayError(error) : msg.loading}</p>;
   if (view === 'replay') return <Player scene={scene} game={game} place={left} lines={lines} setLines={setLines} />;
   return (
     <PostMatch

@@ -179,5 +179,5 @@ test('a damaged scoreboard is refused', () => {
     ['kill', 320, 1, 2, [99], 5],
     ['kill', 320, 1, 2, null, 5],
   ])
-    assert.throws(() => match((m) => m.rows.push(row)), /Dados de reprodução inválidos/, JSON.stringify(row));
+    assert.throws(() => match((m) => m.rows.push(row)), { message: "frames" }, JSON.stringify(row));
 });
