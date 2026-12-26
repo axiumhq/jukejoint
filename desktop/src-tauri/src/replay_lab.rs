@@ -19,6 +19,10 @@ const BUSY: &str = "Há outra operação em andamento na biblioteca. Aguarde e t
 const NOT_FOUND: &str = "Esta partida não está mais na biblioteca.";
 const IMPORTED: &str = "import-v1.json";
 const TRASH: &str = ".delete-";
+/// Unfinished import. It never becomes part of the library.
+const PARTIAL: &str = ".import-";
+/// Far beyond the reader's time limit, so an import under way in another window is never removed.
+const ABANDONED: Duration = Duration::from_secs(60 * 60);
 /// Largest integer that the interface can represent without rounding.
 const MAX_ID: u64 = (1 << 53) - 1;
 static IMPORT: RwLock<()> = RwLock::new(());
@@ -241,10 +245,20 @@ fn list(root: &Path) -> Result<Listing> {
     Ok(out)
 }
 
-/// Finish deletions that were interrupted. Call with the library lock held.
+/// Finish deletions and remove imports that were interrupted. Call with the library lock held.
 fn sweep(root: &Path) {
+    sweep_at(root, SystemTime::now());
+}
+
+fn sweep_at(root: &Path, now: SystemTime) {
     for entry in fs::read_dir(root).into_iter().flatten().flatten() {
-        let trash = entry.file_name().to_str().is_some_and(|n| n.starts_with(TRASH));
+        let name = entry.file_name();
+        let name = name.to_str().unwrap_or_default();
+        let abandoned = || {
+            let changed = entry.metadata().and_then(|m| m.modified()).ok();
+            changed.and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age > ABANDONED)
+        };
+        let trash = name.starts_with(TRASH) || (name.starts_with(PARTIAL) && abandoned());
         if trash && entry.file_type().is_ok_and(|t| t.is_dir()) {
             let _ = fs::remove_dir_all(entry.path());
         }
@@ -376,10 +390,40 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
     }
 }
 
+/// A shorter or different recording of the same match must not touch the saved one.
+fn same_recording(a: &Summary, b: &Summary) -> bool {
+    (a.id, a.build, a.ticks, a.hz, &a.heroes) == (b.id, b.build, b.ticks, b.hz, &b.heroes)
+}
+
+/// Replace what the reader wrote again, which also repairs damaged files. Files that this reader
+/// did not write and the first import date stay as they are.
+fn refresh(new: &Path, saved: &Path) -> Result<()> {
+    for file in [
+        "summary.json",
+        "frames.jsonl",
+        "tactics.jsonl",
+        "state.jsonl",
+        "world-v1.jsonl",
+        "clock-v1.jsonl",
+        "score-v1.jsonl",
+    ] {
+        let extra = new.join(file);
+        if extra.is_file() {
+            fs::rename(extra, saved.join(file)).map_err(|_| IO_ERROR)?;
+        }
+    }
+    if read_imported(saved).is_none() {
+        fs::rename(new.join(IMPORTED), saved.join(IMPORTED)).map_err(|_| IO_ERROR)?;
+    }
+    Ok(())
+}
+
 fn import(root: &Path, source: &Path) -> Result<Summary> {
     let _guard = IMPORT.try_write().map_err(|_| BUSY)?;
     fs::create_dir_all(root).map_err(|_| IO_ERROR)?;
-    let tmp = root.join(format!(".import-{}", std::process::id()));
+    let tmp = root.join(format!("{PARTIAL}{}", std::process::id()));
+    // With the lock held, a folder with this process number was left by a program that closed.
+    let _ = fs::remove_dir_all(&tmp);
     fs::create_dir(&tmp).map_err(|_| IO_ERROR)?;
     let result = convert(source, &tmp).and_then(|s| {
         write_imported(&tmp)?;
@@ -387,27 +431,10 @@ fn import(root: &Path, source: &Path) -> Result<Summary> {
         if fs::symlink_metadata(&dest).is_ok() {
             let dest = managed_dir(root, s.id)?;
             let saved = read_match(root, s.id).map_err(|_| DAMAGED)?;
-            // Only enrich a byte-compatible summary. Never replace the source replay.
-            if fs::read(tmp.join("summary.json")).map_err(|_| IO_ERROR)?
-                == fs::read(dest.join("summary.json")).map_err(|_| IO_ERROR)?
-            {
-                // Readers without a valid pause clock also wrote wrong ultimate cooldowns.
-                let stale = tmp.join("clock-v1.jsonl").is_file()
-                    && read_pauses(&dest, saved.ticks).is_none();
-                for file in [
-                    "tactics.jsonl",
-                    "state.jsonl",
-                    "world-v1.jsonl",
-                    "clock-v1.jsonl",
-                    "score-v1.jsonl",
-                    IMPORTED,
-                ] {
-                    let extra = tmp.join(file);
-                    let refresh = stale && (file == "state.jsonl" || file == "clock-v1.jsonl");
-                    if extra.is_file() && (refresh || !dest.join(file).exists()) {
-                        fs::rename(extra, dest.join(file)).map_err(|_| IO_ERROR)?;
-                    }
-                }
+            let new = read_summary(&tmp)?;
+            if same_recording(&saved, &new) {
+                refresh(&tmp, &dest)?;
+                return Ok(new);
             }
             return Ok(saved);
         }
@@ -782,6 +809,46 @@ mod tests {
         assert_eq!(delete(&lib.0, 7).unwrap_err(), BUSY);
         assert_eq!(lib.names(), ["7"]);
         drop(guard);
+    }
+
+    #[test]
+    fn abandoned_imports_are_removed_but_not_the_ones_under_way() {
+        let lib = Temp::new("partial");
+        lib.add("7", 7);
+        lib.add(".import-1", 8);
+        sweep_at(&lib.0, SystemTime::now() + ABANDONED / 2);
+        assert_eq!(lib.names(), [".import-1", "7"]);
+        sweep_at(&lib.0, SystemTime::now() + ABANDONED * 2);
+        assert_eq!(lib.names(), ["7"]);
+    }
+
+    #[test]
+    fn importing_again_repairs_files_and_keeps_the_first_date() {
+        let lib = Temp::new("repair");
+        let saved = lib.add("7", 7);
+        let new = lib.add("new", 7);
+        fs::write(saved.join(IMPORTED), r#"{"importedAt":5}"#).unwrap();
+        fs::write(saved.join("frames.jsonl"), "damaged").unwrap();
+        fs::write(saved.join("score-v1.jsonl"), "damaged").unwrap();
+        fs::write(saved.join("world-v1.jsonl"), "kept").unwrap();
+        fs::write(new.join("score-v1.jsonl"), "good").unwrap();
+        write_imported(&new).unwrap();
+        refresh(&new, &saved).unwrap();
+        let text = |file| fs::read_to_string(saved.join(file)).unwrap();
+        assert_eq!(text("frames.jsonl"), "[]\n");
+        assert_eq!(text("score-v1.jsonl"), "good");
+        assert_eq!(text("world-v1.jsonl"), "kept");
+        assert_eq!(read_imported(&saved), Some(5));
+    }
+
+    #[test]
+    fn a_shorter_recording_is_not_the_same_one() {
+        let lib = Temp::new("same");
+        let dir = lib.add("7", 7);
+        let read = || read_summary(&dir).unwrap();
+        // A newer reader may correct what it derives from the same recording.
+        assert!(same_recording(&read(), &Summary { date: Some(1), ..read() }));
+        assert!(!same_recording(&read(), &Summary { ticks: 6000, ..read() }));
     }
 
     #[test]

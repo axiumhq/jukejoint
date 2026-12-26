@@ -320,6 +320,9 @@ export type Score = {
   objective: number;
 };
 
+/** The reader samples the scoreboard at this interval, so the sample that has the final blow may come after it. */
+const SCORE_STEP = 320;
+
 /** Scoreboard at the end of the match, not of the recording. */
 export function scoreboard(scene: Scene, game: { ticks: number; hz: number }): Line[] {
   const end = matchEnd(scene)?.tick ?? game.ticks;
@@ -339,7 +342,7 @@ export function scoreboard(scene: Scene, game: { ticks: number; hz: number }): L
       worth,
       perMinute: worth !== null && minutes > 0 ? Math.round(worth / minutes) : null,
       dead: dead / game.hz,
-      score: track.scores.at(-1) ?? null,
+      score: track.scores.filter((s) => s.tick < end + SCORE_STEP).at(-1) ?? null,
     };
   });
 }
