@@ -263,6 +263,23 @@ function NavItems({ items = IN_DESKTOP ? navItems().filter((n) => !n.webOnly) : 
   );
 }
 
+function ReplaysAction({ compact }: { compact?: boolean }) {
+  const { pushToast } = useSession();
+  if (!IN_DESKTOP) return null;
+  const open = () => {
+    void desktop.openReplaysWindow().catch((e: { message?: string }) => {
+      pushToast(e?.message || 'Não foi possível abrir Replays.');
+    });
+  };
+  return (
+    <button type="button" className={compact ? 'bn-replays' : 'nav-action'} onClick={open}>
+      <Icon name="navToday" />
+      <span className="nav-t">Replays</span>
+      {!compact && <span className="nav-beta">Beta</span>}
+    </button>
+  );
+}
+
 /** A barra lateral: o wordmark (uma marca só; o JJ fica para favicon e ícone do app), a navegação e a sua lista. Igual em toda tela, sala incluída. */
 function Side({ inert }: { inert?: boolean }) {
   return (
@@ -272,13 +289,7 @@ function Side({ inert }: { inert?: boolean }) {
       </Link>
       <nav className="side-nav" aria-label={t.a11y.mainNav}>
         <NavItems />
-        {IN_DESKTOP && (
-          <button type="button" className="nav-action" onClick={() => void desktop.openReplaysWindow()}>
-            <Icon name="navToday" />
-            <span className="nav-t">Replays</span>
-            <span className="nav-beta">Beta</span>
-          </button>
-        )}
+        <ReplaysAction />
       </nav>
       <div className="side-social">
         <SocialRail />
@@ -291,8 +302,9 @@ function Side({ inert }: { inert?: boolean }) {
 function BottomNav({ inert }: { inert?: boolean }) {
   const { openSheet, sheetOpen, sheetKind } = useRail();
   return (
-    <nav className="bn" aria-label={t.a11y.mainNav} inert={inert}>
+    <nav className={IN_DESKTOP ? 'bn bn-desktop' : 'bn'} aria-label={t.a11y.mainNav} inert={inert}>
       <NavItems items={navItems().filter((n) => !n.webOnly)} />
+      <ReplaysAction compact />
       <button
         type="button"
         className="bn-list"

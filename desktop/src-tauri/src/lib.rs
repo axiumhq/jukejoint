@@ -315,7 +315,15 @@ fn allow_install_dev_server(app: &tauri::App) -> tauri::Result<()> {
         .permission("allow-engine-daemon-start")
         .permission("allow-engine-daemon-stop")
         .permission("allow-engine-session");
-    app.add_capability(cap)
+    app.add_capability(cap)?;
+    let replays_cap = tauri::ipc::CapabilityBuilder::new("replays-dev")
+        .remote(format!("{INSTALL_DEV_URL}*"))
+        .window(REPLAYS)
+        .permission("allow-replay-library")
+        .permission("allow-replay-frames")
+        .permission("allow-replay-import")
+        .permission("allow-replay-delete");
+    app.add_capability(replays_cap)
 }
 
 fn show_main(app: &AppHandle) {

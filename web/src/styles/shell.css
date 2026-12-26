@@ -1335,8 +1335,13 @@ html.is-desktop .frame {
     background: var(--s2);
   }
 
+  .bn.bn-desktop {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
   .bn a,
-  .bn-list {
+  .bn-list,
+  .bn-replays {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1350,7 +1355,8 @@ html.is-desktop .frame {
   }
 
   .bn a:focus-visible,
-  .bn-list:focus-visible {
+  .bn-list:focus-visible,
+  .bn-replays:focus-visible {
     outline-offset: -4px;
   }
 
@@ -1505,7 +1511,8 @@ html.is-desktop .frame {
   }
 
   .bn a,
-  .bn-list {
+  .bn-list,
+  .bn-replays {
     min-height: var(--hit, 44px);
   }
 
