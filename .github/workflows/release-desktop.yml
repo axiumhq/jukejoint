@@ -61,6 +61,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: axiumhq/deadlock-replay
+          ref: e22ea2f6ec0d72deb07e81e695c5f141c5c3d7bd
           path: .deadlock-replay
           ssh-key: ${{ secrets.DEADLOCK_REPLAY_DEPLOY_KEY }}
           persist-credentials: false

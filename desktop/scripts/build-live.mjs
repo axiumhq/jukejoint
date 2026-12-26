@@ -162,7 +162,8 @@ function stageRuntimeAssets() {
     console.error(`O modlock.exe em ${modlock} NÃO é o fixado.\n  SHA-256: ${sha}\n  esperado: ${pinned}\nBaixe de novo com scripts/install-modlock.ps1.`);
     process.exit(1);
   }
-  rmSync(resources, { recursive: true, force: true });
+  rmSync(join(resources, 'modlock.exe'), { force: true });
+  rmSync(join(resources, 'modos'), { recursive: true, force: true });
   mkdirSync(join(resources, 'modos'), { recursive: true });
   copyFileSync(modlock, join(resources, 'modlock.exe'));
   copyModes(resources);

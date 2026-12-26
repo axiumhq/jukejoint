@@ -7,6 +7,8 @@ import { fileSize, type BrokenMatch, type Library } from './library';
 import type { Replay } from './replay';
 import './replays.css';
 
+let activeImport: Promise<Replay | null> | null = null;
+
 export function ReplayLab() {
   const [look, setLook] = useState(savedLook);
   const [library, setLibrary] = useState<Library>();
@@ -15,11 +17,22 @@ export function ReplayLab() {
   const [view, setView] = useState<View>('summary');
   const [last, setLast] = useState<number>();
   const [revision, refresh] = useState(0);
-  const [busy, setBusy] = useState<'import' | 'delete'>();
+  const [busy, setBusy] = useState<'import' | 'delete' | undefined>(() => (activeImport ? 'import' : undefined));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const tide = look.style === 'tide';
-  useLayoutEffect(() => applyLook(look), [look]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const prevLook = root.dataset.look;
+    const prevLight = root.dataset.light;
+    applyLook(look);
+    return () => {
+      if (prevLook === undefined) delete root.dataset.look;
+      else root.dataset.look = prevLook;
+      if (prevLight === undefined) delete root.dataset.light;
+      else root.dataset.light = prevLight;
+    };
+  }, [look]);
   const game = library?.matches.find((r) => r.match === selected);
   const empty = library && !library.matches.length && !library.broken.length;
 
@@ -40,7 +53,10 @@ export function ReplayLab() {
     setNotice('');
     setBusy('import');
     try {
-      const result = await invoke<Replay | null>('replay_import');
+      const pending = (activeImport ??= invoke<Replay | null>('replay_import').finally(() => {
+        activeImport = null;
+      }));
+      const result = await pending;
       if (result) {
         await reload();
         open(result.match);
@@ -76,7 +92,7 @@ export function ReplayLab() {
       .then((rows) => {
         if (!active) return;
         setLibrary(rows);
-        if (rows.pending) void importDemo();
+        if (rows.pending || activeImport) void importDemo();
       })
       .catch((e) => active && setError(String(e)));
     return () => {
