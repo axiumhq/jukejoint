@@ -6,6 +6,9 @@ import { Tactical, type View } from './Tactical';
 import { fileSize, type BrokenMatch, type Library } from './library';
 import type { Replay } from './replay';
 import './replays.css';
+import './linha.css';
+
+const titles: Record<View, string> = { report: 'Relatório', summary: 'Pós-jogo', replay: 'Replay tático' };
 
 let activeImport: Promise<Replay | null> | null = null;
 
@@ -15,6 +18,9 @@ export function ReplayLab() {
   const [filter, setFilter] = useState({ hero: 0, days: 0 });
   const [selected, select] = useState<number>();
   const [view, setView] = useState<View>('summary');
+  const line = look.style === 'line';
+  // The report belongs to Linha. Any other look shows the same match in the post-match screen.
+  const shown = view === 'report' && !line ? 'summary' : view;
   const [last, setLast] = useState<number>();
   const [revision, refresh] = useState(0);
   const [busy, setBusy] = useState<'import' | 'delete' | undefined>(() => (activeImport ? 'import' : undefined));
@@ -44,7 +50,7 @@ export function ReplayLab() {
     setError('');
     setNotice('');
     setLast(match);
-    setView('summary');
+    setView('report');
     select(match);
   }
 
@@ -106,7 +112,7 @@ export function ReplayLab() {
       <header>
         <div>
           <small>Jukejoint · Replays (Beta)</small>
-          <h1>{!game ? 'Partidas' : view === 'summary' ? 'Pós-jogo' : 'Replay tático'}</h1>
+          <h1>{!game ? 'Partidas' : line && shown === 'summary' ? 'Placar' : titles[shown]}</h1>
         </div>
         <LookSwitch look={look} change={setLook} />
         <button disabled={!!busy} onClick={importDemo}>
@@ -123,10 +129,15 @@ export function ReplayLab() {
               ‹ Partidas
             </button>
             <div className="switch" role="group" aria-label="Tela">
-              <button aria-pressed={view === 'summary'} onClick={() => setView('summary')}>
-                Pós-jogo
+              {line && (
+                <button aria-pressed={shown === 'report'} onClick={() => setView('report')}>
+                  Relatório
+                </button>
+              )}
+              <button aria-pressed={shown === 'summary'} onClick={() => setView('summary')}>
+                {line ? 'Placar' : 'Pós-jogo'}
               </button>
-              <button aria-pressed={view === 'replay'} onClick={() => setView('replay')}>
+              <button aria-pressed={shown === 'replay'} onClick={() => setView('replay')}>
                 Replay
               </button>
             </div>
@@ -138,7 +149,7 @@ export function ReplayLab() {
             game={game}
             tide={tide}
             measured={!!game.pauses}
-            view={view}
+            view={shown}
             setView={setView}
           />
         </>
