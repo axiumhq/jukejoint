@@ -12,7 +12,16 @@ const files = import.meta.glob<string>('./replay-media/*.webp', {
   import: 'default',
 });
 export const imageFor = (kind: 'hero' | 'item', id: number) => files[`./replay-media/${kind}-${id}.webp`];
-export const itemName = (id: number) => items[id] ?? 'Item #' + id;
+export function itemName(id: number) {
+  const name = items[id];
+  if (!name) return 'Item #' + id;
+  if (!name.startsWith('upgrade_')) return name;
+  return name
+    .slice(8)
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
 const num = (value: number) => value.toLocaleString(getLocale());
 
 export function RosterEntry({
@@ -92,7 +101,11 @@ function Inventory({ track, tick }: { track: Track; tick: number }) {
       <div className="hero">
         {portrait && <img src={portrait} alt="" />}
         <strong>{heroes[track.hero] ?? '#' + track.hero}</strong>
-        {v && <small>{msg.level} {v.level}</small>}
+        {v && (
+          <small>
+            {msg.level} {v.level}
+          </small>
+        )}
       </div>
       {v ? (
         <dl>
@@ -153,9 +166,7 @@ export function MatchPanel({
   const current = advantage(scene.tracks, tick);
   const graph = useMemo(() => {
     const peak = scene.economy.reduce((m, s) => Math.max(m, Math.abs(s.delta)), 1);
-    return scene.economy
-      .map(({ tick, delta }) => [(tick / ticks) * 300, 40 - (36 * delta) / peak].join(','))
-      .join(' ');
+    return scene.economy.map(({ tick, delta }) => [(tick / ticks) * 300, 40 - (36 * delta) / peak].join(',')).join(' ');
   }, [scene, ticks]);
   if (track) return <Inventory track={track} tick={tick} />;
   return (

@@ -276,8 +276,10 @@ está.
 ## Atualizações e instalador de release
 
 O workflow de release gera um instalador NSIS e o pacote assinado do updater. O app consulta a
-release mais recente ao abrir, baixa a atualização em segundo plano e oferece **Reiniciar e
-atualizar** quando termina. A instalação é passiva e reabre o app. Para publicar, cadastre no
+release mais recente ao abrir. Por padrão, a instalação começa ao clicar em **Atualizar** ao lado
+do avatar. No menu da paleta, marque **Atualizar automaticamente** para instalar novas versões
+ao abrir o app e reiniciar. A preferência fica salva neste computador. Se a instalação falhar,
+o botão manual continua disponível. Para publicar, cadastre no
 GitHub Actions o secret `TAURI_SIGNING_PRIVATE_KEY` com o conteúdo de `tools/jukejoint-updater.key`;
 essa chave privada não entra no git e precisa ser guardada em backup. A senha da chave é vazia, então
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` pode ficar sem valor.
@@ -319,7 +321,7 @@ A janela abre na lista de partidas, que funciona sem rede. Cada item mostra os h
 
 Replays usa o tema e o idioma do Jukejoint. Sem uma escolha salva, o app consulta o idioma do sistema. O placar mostra o jogador e o herói. No mapa, a lista começa com os nomes disponíveis e permite alternar para heróis. A legenda identifica as estruturas, unidades e marcas da linha do tempo.
 
-Ao abrir uma partida, a tela **Pós-jogo** mostra o placar e as mortes do jogador escolhido. "Rever" abre o replay 8 s antes. O placar e o autor de cada morte vêm de `score-v1.jsonl`. Partidas importadas com um leitor antigo mostram só o que já tinham, e reimportar o .dem completa o resto. As regras em `src/review.ts` são as do deadlock-analytics. Os limites não foram validados com jogadores, e "vale rever" não quer dizer erro. "Este sou eu" guarda o nome do jogador só neste computador.
+A **Visão geral** compara o jogador com a média dos 12 participantes. Selecione um indicador para abrir o ranking ou uma morte no gráfico para rever os oito segundos anteriores. Aos dez minutos, a comparação usa o adversário com o total de souls mais próximo. O **Placar** inclui itens e duelos por golpe final. A aba **Replay** mantém o instante e os desenhos enquanto a partida fica aberta. A aba **Análise** explica as mortes e permite revê-las no mapa. O placar e o autor de cada morte vêm de `score-v1.jsonl`. Partidas importadas com um leitor antigo mostram só o que já tinham, e reimportar o .dem completa o resto. As regras em `src/review.ts` são as do deadlock-analytics. Os limites não foram validados com jogadores, e "vale rever" não quer dizer erro. "Este sou eu" guarda o nome do jogador só neste computador.
 
 O leitor informa a causa da falha pelo código de saída: 10 para arquivo que não é replay, corrompido ou truncado, 11 para patch ou formato não suportado, 12 para partida que não é normal de 12 jogadores e 13 para erro de leitura, escrita ou espaço. Outros códigos exibem a mensagem genérica.
 
@@ -329,9 +331,9 @@ Na visão tática, selecione um jogador para acompanhá-lo e use Esc para voltar
 
 Com a telemetria, clique no gráfico para navegar pela diferença de patrimônio. Selecione um jogador e filtre por Itens para pausar no instante de uma compra ou remoção. Remoções também ocorrem em melhorias. A recarga da ultimate é estimada e os pontos de jungle, pickups e Mid Boss são referências de posição, sem informação de disponibilidade.
 
-Os retratos de heróis e o minimapa de Midtown em `src/replay-media` vêm da Deadlock API e acompanham o app offline. Para completar o catálogo local com ícones de itens, rode `python3 scripts/cache-replay-media.py` antes do build. O cache de itens fica fora do Git.
+Os retratos dos heróis, os ícones de itens e o minimapa de Midtown em `src/replay-media` vêm da Deadlock API e acompanham o app offline. Para baixar arquivos ausentes, rode `python3 scripts/cache-replay-media.py`. Confira o catálogo com `node --test src/*.test.mjs`.
 
-Na versão com mundo dinâmico, reimporte partidas antigas para gerar `world-v1.jsonl`. O arquivo local armazena os nomes registrados no replay mesmo quando a lista mostra só os heróis. Não compartilhe o arquivo se quiser preservar a privacidade dos participantes. O botão alterna a lista lateral entre heróis e jogadores. Selecione um herói para acompanhar, use a roda ou os botões de zoom e arraste o mapa ampliado. **Visão geral** restaura a câmera.
+Na versão com mundo dinâmico, reimporte partidas antigas para gerar `world-v1.jsonl`. O arquivo local armazena os nomes registrados no replay mesmo quando a lista mostra só os heróis. Não compartilhe o arquivo se quiser preservar a privacidade dos participantes. O botão alterna a lista lateral entre heróis e jogadores. Selecione um herói para acompanhar, use a roda ou os botões de zoom e arraste o mapa ampliado. **Mapa inteiro** restaura a câmera.
 
 Os horários da linha do tempo seguem o relógio da partida. Pausas não contam e são puladas na reprodução, nos saltos de dez segundos e na revisão de eventos. Reimporte partidas antigas para gerar `clock-v1.jsonl`. Sem esse arquivo, os horários após uma pausa ficam adiantados. A reimportação também refaz a recarga da ultimate, que tinha o mesmo desvio.
 

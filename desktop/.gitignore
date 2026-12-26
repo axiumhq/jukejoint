@@ -8,4 +8,5 @@
 /node_modules/
 /src/replay-media/*
 !/src/replay-media/hero-*.webp
+!/src/replay-media/item-*.webp
 !/src/replay-media/midtown.png

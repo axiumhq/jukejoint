@@ -151,3 +151,11 @@ test('offline map and every known hero portrait ship with the replay viewer', ()
     assert.equal(media('hero-' + id + '.webp').toString('ascii', 8, 12), 'WEBP', heroes[id]);
   }
 });
+
+test('the offline catalog includes the item icons used in the scoreboard', async () => {
+  const { items } = await import('./items.ts');
+  for (const id of Object.keys(items)) {
+    const data = readFileSync(new URL('./replay-media/item-' + id + '.webp', import.meta.url));
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP', id);
+  }
+});

@@ -19,7 +19,7 @@ export function MatchInfo({ item }: { item: SavedMatch }) {
     <span className="match-info">
       <strong>#{item.match}</strong>
       <span title={item.pauses ? undefined : msg.pauses}>
-        {item.pauses ? length : msg.until + length}
+        {msg.recording} · {item.pauses ? length : msg.until + length}
       </span>
       <span>{date ? msg.played + day(date) : msg.unknownDate}</span>
       <span>{imported ? msg.imported + day(imported) : msg.noImportDate}</span>

@@ -7,7 +7,7 @@
 }
 .replay-lab header,
 .replay-lab .match,
-.replay-lab h3,
+.replay-lab .teams h2,
 .controls {
   display: flex;
   align-items: center;
@@ -15,10 +15,10 @@
   gap: 10px;
 }
 .replay-lab small,
-.replay-lab h3 {
+.replay-lab .teams h2 {
   text-transform: uppercase;
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  font-size: 12px;
+  letter-spacing: 0.08em;
   color: var(--acc);
 }
 .replay-lab h1 {
@@ -93,11 +93,11 @@
   display: grid;
   grid-template-rows: auto repeat(6, 1fr);
 }
-.teams h3 {
+.teams h2 {
   margin: 5px 6px 7px;
 }
-.teams h3 span {
-  font-size: 10px;
+.teams h2 span {
+  font-size: 12px;
   color: var(--tx-3);
 }
 .teams button,
@@ -187,7 +187,7 @@
 .moments small {
   padding-left: 6px;
   color: var(--tx-3);
-  font-size: 10px;
+  font-size: 12px;
 }
 .transport {
   margin-top: 12px;
@@ -360,7 +360,7 @@
   place-items: center;
   background: #ffffff0c;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .inventory img {
   max-width: 100%;
@@ -376,10 +376,6 @@
   opacity: 0.72;
 }
 @media (max-height: 760px) {
-  .teams .portrait {
-    width: 21px;
-    height: 21px;
-  }
   .teams button {
     padding-block: 1px;
   }
@@ -522,14 +518,11 @@
 .replay-lab .switch button {
   padding: 5px 12px;
 }
-.replay-lab .match .match-info {
-  flex: 1;
-}
+
 .post-match {
   display: grid;
   gap: 14px;
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(290px, 29vw, 400px);
-  grid-template-areas: 'result deaths' 'scores deaths';
+  grid-template-columns: minmax(0, 1fr);
 }
 .post-match > section {
   background: var(--s1);
@@ -541,7 +534,6 @@
   font-size: 20px;
 }
 .result {
-  grid-area: result;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -562,7 +554,6 @@
   font-size: 17px;
 }
 .scores {
-  grid-area: scores;
   overflow-x: auto;
 }
 .board {
@@ -624,12 +615,11 @@
   text-align: left;
 }
 .board img {
-  width: 27px;
-  height: 27px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
 }
 .deaths {
-  grid-area: deaths;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -692,10 +682,6 @@
   color: var(--acc-ink);
 }
 @container (max-width: 990px) {
-  .post-match {
-    grid-template: none / minmax(0, 1fr);
-    grid-template-areas: 'result' 'scores' 'deaths';
-  }
   .deaths {
     max-height: none;
   }
@@ -849,4 +835,25 @@
     flex-basis: 100%;
     margin: 0;
   }
+}
+
+.replay-lab .match { flex-wrap: wrap; justify-content:flex-start; }
+.library .match { justify-content:space-between; }
+.replay-lab .match .switch { flex-wrap: wrap; }
+.replay-lab .match .switch button { min-height: 38px; }
+.replay-lab .match .switch button[aria-pressed=true] { color:var(--acc); border-color:var(--acc); }
+.replay-lab .build { margin-left:auto; font-size:12px; }
+.replay-lab :focus-visible { outline: 2px solid var(--acc); outline-offset:2px; }
+.deaths ol { grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr)); }
+.deaths li { align-content:start; }
+.teams h2 span { color:var(--tx-2); }
+.transport .timeline button:not(.trade,.objective) {
+  height:14px;
+  background:var(--mark);
+  width:3px;
+}
+@media (max-height:800px) {
+  .teams button { padding-block: 1px; }
+  .tactical .teams .portrait { width: 24px; height: 24px; }
+  .teams h2 { margin-block: 3px; }
 }

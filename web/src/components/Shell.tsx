@@ -3,6 +3,8 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useFriends, useLiveStats, useMediaQuery } from '../hooks';
 import { formatNumber, t } from '../i18n';
 import { live as L } from '../i18n/live';
+import type { Update } from '@tauri-apps/plugin-updater';
+import { autoUpdateEnabled } from '../lib/store';
 import { IN_DESKTOP } from '../lib/desktop';
 import { friendsIn } from '../lib/friends';
 import { handoffState, roster } from '../lib/room';
@@ -200,42 +202,48 @@ function Account() {
 /** Indicador discreto de atualização disponível no app desktop, ao lado do avatar. */
 function UpdateButton() {
   const { pushToast } = useSession();
-  const [update, setUpdate] = useState<{ version: string; downloadAndInstall: () => Promise<void> } | null>(null);
+  const [update, setUpdate] = useState<Update | null>(null);
   const [installing, setInstalling] = useState(false);
+
+  const install = useCallback(async (release: Update) => {
+    setInstalling(true);
+    try {
+      await release.downloadAndInstall();
+    } catch {
+      setInstalling(false);
+      pushToast(t.updates.failed);
+    }
+  }, [pushToast]);
 
   useEffect(() => {
     if (!IN_DESKTOP) return;
     let active = true;
+    const automatic = autoUpdateEnabled();
     void import('@tauri-apps/plugin-updater')
-      .then(({ check }) => check())
+      .then(({ check }) => active ? check() : null)
       .then((found) => {
-        if (active && found) setUpdate(found);
+        if (!found) return;
+        if (!active) return found.close();
+        setUpdate(found);
+        if (automatic && autoUpdateEnabled()) void install(found);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, []);
+  }, [install]);
 
   if (!update) return null;
-  const install = () => {
-    if (installing) return;
-    setInstalling(true);
-    void update.downloadAndInstall().catch(() => {
-      setInstalling(false);
-      pushToast('Não foi possível instalar a atualização agora.');
-    });
-  };
   return (
     <button
       type="button"
       className="tb-update"
       disabled={installing}
-      onClick={install}
-      title={`Atualizar para v${update.version}`}
+      onClick={() => void install(update)}
+      title={t.updates.install(update.version)}
     >
       <span className="tb-update-dot" aria-hidden="true" />
-      <span>{installing ? 'Atualizando…' : `Atualizar v${update.version}`}</span>
+      <span>{installing ? t.updates.installing : t.updates.install(update.version)}</span>
     </button>
   );
 }

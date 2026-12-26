@@ -2,7 +2,7 @@ import { replays as msg, replayError } from '../../web/src/i18n/replays';
 import { getLocale, getServerLocale, subscribeLocale } from '../../web/src/i18n/locale';
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { MatchInfo, MatchLibrary } from './MatchLibrary';
+import { MatchLibrary } from './MatchLibrary';
 import { Tactical, type View } from './Tactical';
 import { fileSize, type BrokenMatch, type Library } from './library';
 import type { Replay } from './replay';
@@ -15,7 +15,7 @@ export function ReplayLab() {
   const [library, setLibrary] = useState<Library>();
   const [filter, setFilter] = useState({ hero: 0, days: 0 });
   const [selected, select] = useState<number>();
-  const [view, setView] = useState<View>('summary');
+  const [view, setView] = useState<View>('report');
   const [last, setLast] = useState<number>();
   const [revision, refresh] = useState(0);
   const [busy, setBusy] = useState<'import' | 'delete' | undefined>(() => (activeImport ? 'import' : undefined));
@@ -32,7 +32,7 @@ export function ReplayLab() {
     setError('');
     setDeleted(undefined);
     setLast(match);
-    setView('summary');
+    setView('report');
     select(match);
   }
 
@@ -97,7 +97,7 @@ export function ReplayLab() {
     <section className="replay-lab" aria-label="Replays">
       <header>
         <div>
-          <h1>{!game ? 'Replays' : view === 'summary' ? msg.summary : msg.map}</h1>
+          <h1>{game ? 'Replays · #' + game.match : 'Replays'}</h1>
         </div>
         <button disabled={!!busy} onClick={importDemo}>
           {busy === 'import' ? msg.importing : msg.importFile}
@@ -113,15 +113,13 @@ export function ReplayLab() {
               ‹ {msg.matches}
             </button>
             <div className="switch" role="group" aria-label={msg.view}>
-              <button aria-pressed={view === 'summary'} onClick={() => setView('summary')}>
-                {msg.summary}
-              </button>
-              <button aria-pressed={view === 'replay'} onClick={() => setView('replay')}>
-                Replay
-              </button>
+              {(['report', 'board', 'replay', 'analysis'] as const).map((tab) => (
+                <button key={tab} aria-pressed={view === tab} onClick={() => setView(tab)}>
+                  {{ report: msg.overview, board: msg.board, replay: 'Replay', analysis: msg.analysis }[tab]}
+                </button>
+              ))}
             </div>
-            <MatchInfo item={game} />
-            <span>Build {game.build}</span>
+            <span className="build">Build {game.build}</span>
           </div>
           <Tactical
             key={game.match + '-' + revision}

@@ -1,3 +1,4 @@
+import { savedMe } from './me';
 import { Icon } from '../../web/src/components/Icon';
 import { getLocale } from '../../web/src/i18n/locale';
 import { MapDrawing } from './MapDrawing';
@@ -230,7 +231,7 @@ function MapView({
         }}
         disabled={!focus && zoom === 1}
       >
-        {focus ? (heroes[scene.tracks[focus - 1]!.hero] ?? focus) + msg.back : msg.overview}
+        {focus ? (heroes[scene.tracks[focus - 1]!.hero] ?? focus) + msg.back : msg.resetMap}
       </button>
       <div className="map-tools">
         <button aria-label={msg.zoomIn} onClick={() => changeZoom(zoom * 1.4)}>
@@ -248,7 +249,7 @@ function MapView({
   );
 }
 
-export type View = 'summary' | 'replay';
+export type View = 'report' | 'board' | 'replay' | 'analysis';
 
 /** Where the replay was left, or the moment to open next. */
 type Place = { tick: number; focus: number; moment?: Moment };
@@ -258,12 +259,16 @@ function Player({
   game,
   lines,
   setLines,
+  initialFocus,
+  onSelect,
   place: left,
 }: {
   scene: Scene;
   game: Replay;
   lines: string[];
   setLines: (lines: string[]) => void;
+  initialFocus: number;
+  onSelect: (slot: number) => void;
   place: RefObject<Place | undefined>;
 }) {
   const [tick, seek] = useState(
@@ -272,7 +277,7 @@ function Player({
   const [playing, play] = useState(!!left.current?.moment);
   const [drawing, draw] = useState(false);
   const [speed, rate] = useState(1);
-  const [focus, setFocus] = useState(left.current?.focus ?? 0);
+  const [focus, setFocus] = useState(left.current?.focus ?? initialFocus);
   const [names, showNames] = useState(() => scene.tracks.some((t) => t.name));
   const [filter, setFilter] = useState('all');
   const [review, mark] = useState(left.current?.moment);
@@ -318,7 +323,10 @@ function Player({
     const id = game.heroes[slot - 1]?.[1];
     return id ? (heroes[id] ?? msg.heroId + id) : msg.unknown;
   };
-  const follow = (slot: number) => setFocus((f) => (f === slot ? 0 : slot));
+  const follow = (slot: number) => {
+    onSelect(slot);
+    setFocus((f) => (f === slot ? 0 : slot));
+  };
   const title = (e: Moment) =>
     e.urn
       ? (e.urn === 'carry' ? msg.carry : msg.delivery) + ' · ' + name(e.slot)
@@ -346,6 +354,7 @@ function Player({
   function reviewMoment(e: Moment) {
     draw(false);
     mark(e);
+    if (e.slot && !e.site) onSelect(e.slot);
     if (e.trade) {
       setFocus(e.slot);
       seek(e.tick);
@@ -449,9 +458,9 @@ function Player({
           <aside className="teams">
             {[2, 3].map((team) => (
               <div key={team}>
-                <h3 style={{ color: color(team) }}>
+                <h2 style={{ color: color(team) }}>
                   {side(team)} <span>{msg.deaths}</span>
-                </h3>
+                </h2>
                 {scene.tracks
                   .filter((t) => t.team === team)
                   .map((t) => (
@@ -603,6 +612,7 @@ export function Tactical({
 }) {
   const [lines, setLines] = useState<string[]>([]);
   const left = useRef<Place>(undefined);
+  const [stored, setStored] = useState(savedMe);
   const [postSelected, setPostSelected] = useState<number>();
   const [postWanted, setPostWanted] = useState<boolean>();
   const [scene, setScene] = useState<Scene>();
@@ -625,14 +635,39 @@ export function Tactical({
     };
   }, [game]);
   if (!scene) return <p role="status">{error ? replayError(error) : msg.loading}</p>;
-  if (view === 'replay') return <Player scene={scene} game={game} place={left} lines={lines} setLines={setLines} />;
+
+  const mine = scene.tracks.filter((t) => t.name && t.name === stored);
+  const selected = postSelected ?? (mine.length === 1 ? mine[0]!.slot : 1);
+  function select(slot: number) {
+    if (selected !== slot) setPostWanted(undefined);
+    setPostSelected(slot);
+  }
+  if (view === 'replay')
+    return (
+      <Player
+        initialFocus={postSelected ?? 0}
+        onSelect={select}
+        scene={scene}
+        game={game}
+        place={left}
+        lines={lines}
+        setLines={setLines}
+      />
+    );
   return (
     <PostMatch
       scene={scene}
       game={game}
       measured={measured}
-      selected={postSelected}
-      onSelect={setPostSelected}
+      view={view}
+      analyze={() => setView('analysis')}
+      selected={selected}
+      me={stored}
+      setMe={setStored}
+      onSelect={(slot) => {
+        select(slot);
+        if (left.current) left.current.focus = slot;
+      }}
       wanted={postWanted}
       onWanted={setPostWanted}
       watch={(moment) => {

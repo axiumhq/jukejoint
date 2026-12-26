@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { IN_DESKTOP } from '../lib/desktop';
+import { autoUpdateEnabled, saveAutoUpdate } from '../lib/store';
 import { t } from '../i18n';
 import { useLocale } from '../i18n/useLocale';
 import { useTheme } from '../state/theme';
@@ -23,8 +25,10 @@ export function ThemeMenu() {
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
+  const [automatic, setAutomatic] = useState(autoUpdateEnabled);
+  const [saveFailed, setSaveFailed] = useState(false);
 
-  const items = () => [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])];
+  const items = () => [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"], [role="menuitemcheckbox"]') ?? [])];
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -73,14 +77,14 @@ export function ThemeMenu() {
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         aria-controls={menuOpen ? id : undefined}
-        aria-label={t.theme.button}
-        title={t.theme.button}
+        aria-label={IN_DESKTOP ? t.updates.settings : t.theme.button}
+        title={IN_DESKTOP ? t.updates.settings : t.theme.button}
         onClick={() => setMenuOpen(!menuOpen)}
       >
         <Icon name="palette" />
       </button>
       {menuOpen && (
-        <div ref={menu} id={id} className="pop theme-menu" role="menu" aria-label={t.theme.title} onKeyDown={onKey}>
+        <div ref={menu} id={id} className="pop theme-menu" role="menu" aria-label={IN_DESKTOP ? t.updates.settings : t.theme.title} onKeyDown={onKey}>
           <div className="cap" aria-hidden="true">
             {t.theme.title}
           </div>
@@ -122,6 +126,27 @@ export function ThemeMenu() {
               <Icon name="check" />
             </button>
           ))}
+          {IN_DESKTOP && (
+            <>
+              <div className="cap" aria-hidden="true">{t.updates.title}</div>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={automatic}
+                tabIndex={-1}
+                className="theme-opt auto-update"
+                onClick={() => {
+                  const saved = saveAutoUpdate(!automatic);
+                  setSaveFailed(!saved);
+                  if (saved) setAutomatic(!automatic);
+                }}
+              >
+                <span className="auto-check" aria-hidden="true">{automatic && <Icon name="check" />}</span>
+                <span><b>{t.updates.automatic}</b><small>{t.updates.hint}</small></span>
+              </button>
+              {saveFailed && <p role="alert">{t.updates.saveFailed}</p>}
+            </>
+          )}
         </div>
       )}
     </span>
