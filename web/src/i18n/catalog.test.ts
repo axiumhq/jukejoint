@@ -1,3 +1,4 @@
+import { replayError, replays } from './replays';
 import { afterAll, describe, expect, it } from 'vitest';
 import { modes } from '../data/modes';
 import { cartao } from './cartao';
@@ -54,12 +55,21 @@ function englishLeaks(name: string, catalog: () => unknown) {
 describe('catálogo em inglês', () => {
   afterAll(() => setLocale('pt-BR'));
 
+  it('traduz o mesmo erro de replay quando o idioma muda', () => {
+    setLocale('pt-BR');
+    expect(replayError('frames')).toContain('Dados de reprodução');
+    setLocale('en');
+    expect(replayError('frames')).toContain('Invalid replay data');
+    expect(replayError('unexpected')).toBe('unexpected');
+  });
+
   it('o catálogo principal não tem português', () => {
     expect(englishLeaks('t', () => getMessages('en'))).toEqual([]);
   });
 
   it('os textos ao vivo, do app desktop e da /instalar não têm português', () => {
     expect(englishLeaks('live', () => ({ ...live }))).toEqual([]);
+    expect(englishLeaks('replays', () => ({ ...replays }))).toEqual([]);
     expect(englishLeaks('desktop', () => ({ ...desktop }))).toEqual([]);
     expect(englishLeaks('install', () => ({ ...installTexts }))).toEqual([]);
     expect(englishLeaks('mesa', () => ({ ...mesa }))).toEqual([]);

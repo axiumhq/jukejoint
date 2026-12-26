@@ -1,3 +1,4 @@
+import { replays as msg } from '../../web/src/i18n/replays.ts';
 import { indexAt, matchTick, vitalsAt, type Landmark, type Pause, type Point, type Scene, type Track } from './replay.ts';
 
 /**
@@ -242,61 +243,12 @@ export function reviewDeaths(scene: Scene, game: { ticks: number; hz: number }, 
   return scene.events.filter((e) => !e.site).map((e) => reviewDeath(ctx, e.tick, e.slot));
 }
 
-const structure: Record<string, string> = {
-  guardian: 'Guardião',
-  walker: 'Walker',
-  base: 'Guardião da base',
-  patron: 'Patrono',
-  shrine: 'Santuário',
-  boss: 'Mid Boss',
-  urn: 'Urna',
-  rejuv: 'Rejuvenescedor',
-};
-const doubtText: Record<Doubt, string> = {
-  clock: 'O leitor antigo não registrou as pausas. O trecho avaliado pode estar errado.',
-  respawned: 'A volta à vida foi há menos de 10 s.',
-  samples: 'Faltam posições de parte dos jogadores.',
-  cut: 'A gravação termina logo depois da morte.',
-  coincidence: 'Tempo e lugar próximos não provam que foi uma troca.',
-  far: 'Um objetivo inimigo caiu longe dali. A morte pode ter aberto espaço para ele.',
-  presence: 'Estar por perto não prova que todos participaram da luta.',
-  objectives: 'Sem dados de objetivos, não dá para descartar uma disputa.',
-};
-const list = new Intl.ListFormat('pt-BR');
-
 export function describe(r: DeathReview, name: (slot: number) => string) {
-  const enemies = r.enemies.length;
-  const who = enemies ? ` (${list.format(r.enemies.map(name))})` : '';
-  const foes = enemies === 1 ? '1 inimigo' : `${enemies} inimigos`;
-  const reason: Record<Signal, string> = {
-    ended: 'A partida já tinha acabado.',
-    unknown: 'O replay não informa a posição ou a equipe.',
-    respawned: 'Tinha acabado de voltar à vida. Há pouco trecho para avaliar.',
-    missing: 'Faltam posições de aliados neste trecho.',
-    ambiguous: `Aliado a meia distância, com ${foes} por perto${who}.`,
-    alone:
-      r.closest === null
-        ? `Nenhum aliado vivo no mapa, com ${foes} por perto${who}.`
-        : `Sem aliado por perto nos 10 s antes, com ${foes}${who}.`,
-    duel: enemies ? `Sem aliado por perto, contra ${foes}${who}. Pode ser um duelo comum.` : 'Ninguém por perto.',
-    outnumbered: `${r.allies.length + 1} contra ${enemies} por perto.`,
-    even: `${r.allies.length + 1} contra ${enemies} por perto, sem desvantagem clara.`,
-  };
   const near = r.objectives
     .filter((o) => Math.round(o.distance) <= OBJECTIVE && contested(o))
-    .map((o) => {
-      const side = o.side === 'own' ? ' da própria equipe' : o.side === 'enemy' ? ' inimigo' : '';
-      const seconds = Math.round(Math.abs(o.fell ?? 0));
-      const fell =
-        o.fell === null
-          ? ''
-          : seconds < 1
-            ? ' caiu junto com a morte'
-            : ` caiu ${seconds} s ${o.fell < 0 ? 'antes' : 'depois'}`;
-      const lost = !fell && o.damage ? ` perdeu ${Math.round(o.damage * 100)}% da vida` : '';
-      return structure[o.kind] + side + (fell || lost || ' por perto') + '.';
-    });
-  return { reason: reason[r.signal], objectives: near, doubts: r.doubts.map((d) => doubtText[d]) };
+    .map(msg.objectiveText);
+
+  return { reason: msg.reasonText(r, name), objectives: near, doubts: r.doubts.map((d) => msg.doubtText[d]) };
 }
 
 export type Line = {

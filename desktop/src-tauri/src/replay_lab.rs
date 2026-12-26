@@ -11,12 +11,11 @@ use std::{
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 type Result<T> = std::result::Result<T, String>;
-const IO_ERROR: &str = "Verifique o espaço e as permissões da biblioteca.";
-const INVALID: &str = "Replay incompleto ou incompatível. Use uma partida normal de 12 jogadores.";
-const DAMAGED: &str =
-    "A cópia desta partida na biblioteca está danificada. Exclua a cópia e importe de novo.";
-const BUSY: &str = "Há outra operação em andamento na biblioteca. Aguarde e tente de novo.";
-const NOT_FOUND: &str = "Esta partida não está mais na biblioteca.";
+const IO_ERROR: &str = "storage";
+const INVALID: &str = "invalid";
+const DAMAGED: &str = "damaged";
+const BUSY: &str = "busy";
+const NOT_FOUND: &str = "notFound";
 const IMPORTED: &str = "import-v1.json";
 const TRASH: &str = ".delete-";
 /// Unfinished import. It never becomes part of the library.
@@ -86,7 +85,7 @@ fn open_regular(path: &Path) -> std::io::Result<File> {
 
 fn managed_dir(root: &Path, id: u64) -> Result<PathBuf> {
     if !valid_id(id) {
-        return Err("Número de partida inválido.".into());
+        return Err("badId".into());
     }
     let dir = root.join(id.to_string());
     let meta = fs::symlink_metadata(&dir).map_err(|e| match e.kind() {
@@ -94,7 +93,7 @@ fn managed_dir(root: &Path, id: u64) -> Result<PathBuf> {
         _ => IO_ERROR,
     })?;
     if !meta.is_dir() {
-        return Err("Esta partida é um atalho para outra pasta. Remova o atalho manualmente.".into());
+        return Err("link".into());
     }
     Ok(dir)
 }
@@ -153,7 +152,7 @@ fn read_imported(dir: &Path) -> Option<u64> {
 fn write_imported(dir: &Path) -> Result<()> {
     let at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|_| "Confira a data e a hora do computador.")?
+        .map_err(|_| "clock")?
         .as_secs();
     let text = serde_json::to_vec(&Imported { at }).map_err(|_| IO_ERROR)?;
     fs::write(dir.join(IMPORTED), text).map_err(|_| IO_ERROR.into())
@@ -272,7 +271,7 @@ fn delete(root: &Path, id: u64) -> Result<()> {
 
 fn delete_copy(root: &Path, id: u64, expected: Option<&str>) -> Result<()> {
     if !valid_id(id) {
-        return Err("Número de partida inválido.".into());
+        return Err("badId".into());
     }
     let _guard = IMPORT.try_write().map_err(|_| BUSY)?;
     remove_match(root, id, expected)
@@ -283,41 +282,22 @@ fn remove_match(root: &Path, id: u64, expected: Option<&str>) -> Result<()> {
     if let Some(expected) = expected {
         let bytes = folder_size(&dir);
         if copy_stamp(&dir, bytes) != expected {
-            return Err(
-                "Esta partida foi alterada em outra janela. A lista foi atualizada; tente de novo."
-                    .into(),
-            );
+            return Err("changed".into());
         }
     }
     sweep(root);
     // Renaming first removes the whole match from the library or nothing at all.
     let trash = root.join(format!("{TRASH}{id}"));
-    fs::rename(&dir, &trash)
-        .map_err(|_| "Nada foi excluído. Feche programas que usem a pasta e tente de novo.")?;
-    fs::remove_dir_all(&trash).map_err(|_| {
-        "A partida saiu da biblioteca, mas restaram arquivos no disco. \
-         A limpeza continua na próxima abertura."
-            .into()
-    })
+    fs::rename(&dir, &trash).map_err(|_| "locked")?;
+    fs::remove_dir_all(&trash).map_err(|_| "partial".into())
 }
 
 fn reader_error(code: Option<i32>) -> &'static str {
     match code {
-        Some(10) => {
-            "O arquivo não é um replay válido ou está incompleto. \
-             Baixe o replay de novo no jogo e importe o novo arquivo."
-        }
-        Some(11) => {
-            "O leitor não conseguiu interpretar este replay. A versão do jogo pode não ser aceita \
-             ou o arquivo pode estar danificado. Baixe o replay de novo ou atualize o leitor."
-        }
-        Some(12) => {
-            "Este replay não é de uma partida normal de 12 jogadores. Escolha outro arquivo."
-        }
-        Some(13) => {
-            "Falha ao ler o replay ou gravar na biblioteca. \
-             Libere espaço, confira as permissões e tente de novo."
-        }
+        Some(10) => "incomplete",
+        Some(11) => "unsupported",
+        Some(12) => "mode",
+        Some(13) => "write",
         _ => INVALID,
     }
 }
@@ -340,11 +320,11 @@ fn find_reader() -> Result<PathBuf> {
             }
         }
     }
-    Err("Leitor de replays não encontrado. Coloque a pasta reader ao lado do app ou configure JJ_READER.".into())
+    Err("reader".into())
 }
 
 fn convert(source: &Path, out: &Path) -> Result<Summary> {
-    let mut input = File::open(source).map_err(|_| "Não foi possível abrir o arquivo.")?;
+    let mut input = File::open(source).map_err(|_| "open")?;
     let meta = input.metadata().map_err(|_| IO_ERROR)?;
     let mut magic = [0; 8];
     if !meta.is_file()
@@ -352,7 +332,7 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
         || input.read_exact(&mut magic).is_err()
         || magic != *b"PBDEMS2\0"
     {
-        return Err("Selecione um .dem Source 2 descompactado de até 1,5 GB.".into());
+        return Err("format".into());
     }
     let root = find_reader()?;
     let mut java = Command::new(root.join("runtime/bin/java"));
@@ -370,7 +350,7 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
         .env("JJ_REPLAY_OUT", out)
         .stdin(Stdio::null())
         .spawn()
-        .map_err(|_| "Não foi possível iniciar o leitor local.")?;
+        .map_err(|_| "start")?;
     let start = Instant::now();
     loop {
         match child.try_wait() {
@@ -382,9 +362,7 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(
-                    "O leitor excedeu o tempo de processamento ou foi interrompido.".into(),
-                );
+                return Err("timeout".into());
             }
         }
     }
@@ -483,18 +461,14 @@ pub async fn replay_delete(
 #[cfg(not(windows))]
 fn pick(_owner: isize) -> Result<Option<PathBuf>> {
     let picker = Command::new("zenity")
-        .args([
-            "--file-selection",
-            "--title=Importar replay",
-            "--file-filter=Deadlock | *.dem *.DEM",
-        ])
+        .args(["--file-selection", "--file-filter=Deadlock | *.dem *.DEM"])
         .output()
-        .map_err(|_| "Instale o Zenity para selecionar um arquivo.")?;
+        .map_err(|_| "zenity")?;
     if picker.status.code() == Some(1) {
         return Ok(None);
     }
     if !picker.status.success() {
-        return Err("Falha ao abrir o seletor.".into());
+        return Err("picker".into());
     }
     Ok(Some(PathBuf::from(
         String::from_utf8(picker.stdout)
@@ -512,8 +486,7 @@ fn pick(owner: isize) -> Result<Option<PathBuf>> {
         OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
     let wide = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
-    let title = wide("Importar replay\0");
-    let filter = wide("Replay do Deadlock (*.dem)\0*.dem\0\0");
+    let filter = wide("Deadlock (*.dem)\0*.dem\0\0");
     let mut file = vec![0u16; 32_768];
     // SAFETY: every field is valid when zeroed, and the buffers outlive the call.
     let mut dialog: OPENFILENAMEW = unsafe { std::mem::zeroed() };
@@ -522,14 +495,13 @@ fn pick(owner: isize) -> Result<Option<PathBuf>> {
     dialog.lpstrFilter = filter.as_ptr();
     dialog.lpstrFile = file.as_mut_ptr();
     dialog.nMaxFile = file.len() as u32;
-    dialog.lpstrTitle = title.as_ptr();
     dialog.Flags =
         OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
     if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
         // Zero means that the user closed the dialog.
         return match unsafe { CommDlgExtendedError() } {
             0 => Ok(None),
-            _ => Err("Falha ao abrir o seletor.".into()),
+            _ => Err("picker".into()),
         };
     }
     let end = file.iter().position(|&c| c == 0).unwrap_or(file.len());
@@ -792,7 +764,7 @@ mod tests {
         let lib = Temp::new("ids");
         lib.add("7", 7);
         for id in [0, MAX_ID + 1, u64::MAX] {
-            assert_eq!(delete(&lib.0, id).unwrap_err(), "Número de partida inválido.");
+            assert_eq!(delete(&lib.0, id).unwrap_err(), "badId");
         }
         for name in ["", ".", "..", "0", "+7", "007", "7 ", "7/..", "-7", "9007199254740992"] {
             assert_eq!(folder_id(name.as_ref()), None, "{name}");

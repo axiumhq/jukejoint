@@ -1,3 +1,5 @@
+import { replays as msg } from '../../web/src/i18n/replays';
+import { getLocale } from '../../web/src/i18n/locale';
 import { memo, useMemo } from 'react';
 import { items } from './items';
 import { heroes } from './heroes';
@@ -11,8 +13,7 @@ const files = import.meta.glob<string>('./replay-media/*.webp', {
 });
 export const imageFor = (kind: 'hero' | 'item', id: number) => files[`./replay-media/${kind}-${id}.webp`];
 export const itemName = (id: number) => items[id] ?? 'Item #' + id;
-const format = new Intl.NumberFormat('pt-BR');
-const num = (value: number) => format.format(value);
+const num = (value: number) => value.toLocaleString(getLocale());
 
 export function RosterEntry({
   track,
@@ -37,8 +38,8 @@ export function RosterEntry({
             min="0"
             max={state.max}
             value={alive ? state.hp : 0}
-            title={`${state.hp} / ${state.max} PV`}
-            aria-label="Vida"
+            title={`${state.hp} / ${state.max}${msg.hp}`}
+            aria-label={msg.health}
           />
         )}
       </span>
@@ -55,13 +56,13 @@ export const MapReferences = memo(function MapReferences({ scene }: { scene: Sce
         if (scene.world.size)
           return p.kind === 'pickup' ? (
             <circle key={i} cx={x} cy={y} r="4" stroke="#9aae89" opacity=".55" strokeWidth="2" fill="none">
-              <title>Ponto de pickup · disponibilidade desconhecida</title>
+              <title>{msg.pickupUnknown}</title>
             </circle>
           ) : null;
         if (p.kind === 'mid')
           return (
             <g key={i} transform={`translate(${x} ${y})`}>
-              <title>Mid Boss · localização</title>
+              <title>{msg.boss}</title>
               <circle r="26" fill="#33253d" stroke="#dca4f2" strokeWidth="3" />
               <text textAnchor="middle" y="9" fontSize="26" fontWeight="800" fill="#efcaff">
                 M
@@ -70,11 +71,11 @@ export const MapReferences = memo(function MapReferences({ scene }: { scene: Sce
           );
         return p.kind === 'pickup' ? (
           <path key={i} d={`M${x - 6} ${y}h12m-6 -6v12`} stroke="#bcd88d" strokeWidth="3">
-            <title>Ponto de pickup</title>
+            <title>{msg.pickup}</title>
           </path>
         ) : (
           <circle key={i} cx={x} cy={y} r="6" fill="#b5c2ae" opacity=".55">
-            <title>Jungle · posição observada</title>
+            <title>{msg.jungle}</title>
           </circle>
         );
       })}
@@ -91,33 +92,33 @@ function Inventory({ track, tick }: { track: Track; tick: number }) {
       <div className="hero">
         {portrait && <img src={portrait} alt="" />}
         <strong>{heroes[track.hero] ?? '#' + track.hero}</strong>
-        {v && <small>Nív. {v.level}</small>}
+        {v && <small>{msg.level} {v.level}</small>}
       </div>
       {v ? (
         <dl>
           <div>
-            <dt>Vida</dt>
+            <dt>{msg.health}</dt>
             <dd>
               {num(v.hp)} / {num(v.max)}
             </dd>
           </div>
-          <div title="Tempo estimado de recarga. O fim do contador não garante disponibilidade.">
+          <div title={msg.cooldown}>
             <dt>Ultimate</dt>
-            <dd>{v.ult < 0 ? '—' : v.ult === 0 ? 'Sem recarga' : v.ult + ' s'}</dd>
+            <dd>{v.ult < 0 ? '—' : v.ult === 0 ? msg.ready : v.ult + ' s'}</dd>
           </div>
           <div>
             <dt>Souls</dt>
             <dd>{num(v.cash)}</dd>
           </div>
           <div>
-            <dt>Patrimônio</dt>
+            <dt>{msg.wealth}</dt>
             <dd>{num(v.worth)}</dd>
           </div>
         </dl>
       ) : (
-        <p>Sem leitura neste instante</p>
+        <p>{msg.missing}</p>
       )}
-      <div className="inventory" aria-label="Inventário">
+      <div className="inventory" aria-label={msg.inventory}>
         {active.length ? (
           active.map((id, i) => {
             const url = imageFor('item', id);
@@ -128,7 +129,7 @@ function Inventory({ track, tick }: { track: Track; tick: number }) {
             );
           })
         ) : (
-          <small>Sem itens comprados</small>
+          <small>{msg.noItems}</small>
         )}
       </div>
     </section>
@@ -159,19 +160,19 @@ export function MatchPanel({
   if (track) return <Inventory track={track} tick={tick} />;
   return (
     <section className="economy">
-      <small>Vantagem em souls</small>
+      <small>{msg.lead}</small>
       <strong style={{ color: !current ? 'var(--tx)' : color(current > 0 ? 2 : 3) }}>
         {current === null
           ? '—'
           : current === 0
-            ? 'Empate'
-            : (current > 0 ? 'Âmbar' : 'Safira') + ' +' + num(Math.abs(current))}
+            ? msg.tie
+            : (current > 0 ? msg.amber : msg.sapphire) + ' +' + num(Math.abs(current))}
       </strong>
       <svg
         viewBox="0 0 300 80"
         preserveAspectRatio="none"
         role="img"
-        aria-label="Diferença de patrimônio entre as equipes"
+        aria-label={msg.gap}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           jump(Math.round((ticks * (e.clientX - box.left)) / box.width));

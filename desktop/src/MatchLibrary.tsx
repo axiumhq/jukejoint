@@ -1,3 +1,5 @@
+import { replays as msg } from '../../web/src/i18n/replays';
+import { getLocale } from '../../web/src/i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { imageFor } from './MatchPanel';
 import { heroes } from './heroes';
@@ -5,9 +7,8 @@ import { fileSize, filterMatches, heroIds, validDate } from './library';
 import type { BrokenMatch, Filter, Library, SavedMatch } from './library';
 import { clock, matchTick } from './replay';
 
-const heroName = (id: number) => heroes[id] ?? 'Herói #' + id;
-const format = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' });
-const day = (seconds: number) => format.format(seconds * 1000);
+const heroName = (id: number) => heroes[id] ?? msg.heroId + id;
+const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 const count = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
 
 export function MatchInfo({ item }: { item: SavedMatch }) {
@@ -17,11 +18,11 @@ export function MatchInfo({ item }: { item: SavedMatch }) {
   return (
     <span className="match-info">
       <strong>#{item.match}</strong>
-      <span title={item.pauses ? undefined : 'Pode incluir pausas. Reimporte para corrigir.'}>
-        {item.pauses ? length : 'Até ' + length}
+      <span title={item.pauses ? undefined : msg.pauses}>
+        {item.pauses ? length : msg.until + length}
       </span>
-      <span>{date ? 'Jogada em ' + day(date) : 'Data desconhecida'}</span>
-      <span>{imported ? 'Importada em ' + day(imported) : 'Importação sem data'}</span>
+      <span>{date ? msg.played + day(date) : msg.unknownDate}</span>
+      <span>{imported ? msg.imported + day(imported) : msg.noImportDate}</span>
       <span>{fileSize(item.bytes)}</span>
     </span>
   );
@@ -57,14 +58,14 @@ function DeleteDialog({
   }, []);
   return (
     <dialog ref={ref} onClose={close} aria-labelledby="delete-title" aria-describedby="delete-text">
-      <h2 id="delete-title">Excluir a partida #{item.match}?</h2>
+      <h2 id="delete-title">{msg.confirm(item.match)}</h2>
       <div id="delete-text">
-        <p>Isso apaga a cópia da biblioteca e libera {fileSize(item.bytes)}.</p>
-        <p>O arquivo .dem original não é alterado. Para rever a partida, importe esse arquivo de novo.</p>
+        <p>{msg.frees(fileSize(item.bytes))}</p>
+        <p>{msg.original}</p>
       </div>
       <div className="dialog-actions">
         <button autoFocus onClick={() => ref.current?.close()}>
-          Cancelar
+          {msg.cancel}
         </button>
         <button
           className="danger"
@@ -73,7 +74,7 @@ function DeleteDialog({
             confirm();
           }}
         >
-          Excluir partida
+          {msg.deleteMatch}
         </button>
       </div>
     </dialog>
@@ -110,8 +111,8 @@ export function MatchLibrary({
     heading.current?.focus();
   }
   const deleteButton = (item: BrokenMatch) => (
-    <button disabled={busy} aria-label={`Excluir partida #${item.match}`} onClick={() => setTarget(item)}>
-      Excluir
+    <button disabled={busy} aria-label={`${msg.deleteMatch} #${item.match}`} onClick={() => setTarget(item)}>
+      {msg.remove}
     </button>
   );
 
@@ -119,13 +120,13 @@ export function MatchLibrary({
     <section className="library">
       <div className="match">
         <h2 ref={heading} tabIndex={-1}>
-          {count(matches.length, 'partida', 'partidas')} · {fileSize(library.bytes)} em disco
+          {count(matches.length, msg.match, msg.plural)} · {fileSize(library.bytes)} {msg.disk}
         </h2>
         <div className="filters">
           <label>
-            Herói
+            {msg.hero}
             <select value={filter.hero} onChange={(e) => setFilter({ ...filter, hero: +e.target.value })}>
-              <option value={0}>Todos</option>
+              <option value={0}>{msg.allHeroes}</option>
               {options.map((id) => (
                 <option key={id} value={id}>
                   {heroName(id)}
@@ -134,13 +135,13 @@ export function MatchLibrary({
             </select>
           </label>
           <label>
-            Período
+            {msg.period}
             <select value={filter.days} onChange={(e) => setFilter({ ...filter, days: +e.target.value })}>
-              <option value={0}>Todo</option>
-              <option value={7}>Últimos 7 dias</option>
-              <option value={30}>Últimos 30 dias</option>
-              <option value={90}>Últimos 90 dias</option>
-              <option value={365}>Últimos 365 dias</option>
+              <option value={0}>{msg.anyTime}</option>
+              <option value={7}>{msg.days(7)}</option>
+              <option value={30}>{msg.days(30)}</option>
+              <option value={90}>{msg.days(90)}</option>
+              <option value={365}>{msg.days(365)}</option>
             </select>
           </label>
         </div>
@@ -148,9 +149,9 @@ export function MatchLibrary({
       <div role="status">
         {(filter.hero > 0 || filter.days > 0) && (
           <p>
-            {count(shown.matches.length, 'partida encontrada', 'partidas encontradas')}.
-            {shown.imported && ' Sem a data da partida, o período usa a data de importação.'}
-            {shown.undated > 0 && ` ${count(shown.undated, 'partida', 'partidas')} sem data fora do resultado.`}
+            {count(shown.matches.length, msg.found, msg.manyFound)}.
+            {shown.imported && msg.fallbackDate}
+            {shown.undated > 0 && ` ${count(shown.undated, msg.match, msg.plural)}${msg.excluded}`}
           </p>
         )}
       </div>
@@ -160,10 +161,10 @@ export function MatchLibrary({
             <div>
               <span className="match-info">
                 <strong>#{item.match}</strong>
-                <span>Dados danificados</span>
+                <span>{msg.broken}</span>
                 <span>{fileSize(item.bytes)}</span>
               </span>
-              <p>Exclua a cópia e importe o .dem de novo.</p>
+              <p>{msg.repair}</p>
             </div>
             {deleteButton(item)}
           </li>
@@ -187,7 +188,7 @@ export function MatchLibrary({
         ))}
       </ul>
       {matches.length > 0 && !shown.matches.length && (
-        <button onClick={() => setFilter({ hero: 0, days: 0 })}>Limpar filtros</button>
+        <button onClick={() => setFilter({ hero: 0, days: 0 })}>{msg.clear}</button>
       )}
       {target && (
         <DeleteDialog
