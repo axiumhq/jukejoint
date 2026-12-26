@@ -3,13 +3,13 @@ import { advantage, vitalsAt, type Scene } from './replay';
 import { color, side } from './WorldMap';
 import './mare.css';
 
-export type Look = { style: 'city' | 'tide'; light: boolean };
+export type Look = { style: 'city' | 'tide' | 'line'; light: boolean };
 const KEY = 'replays.look';
 
 export function savedLook(): Look {
   try {
     const { style, light } = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { style: style === 'tide' ? 'tide' : 'city', light: light === true };
+    return { style: style === 'tide' || style === 'line' ? style : 'city', light: light === true };
   } catch {
     return { style: 'city', light: false };
   }
@@ -31,11 +31,14 @@ export function LookSwitch({ look, change }: { look: Look; change: (look: Look) 
   return (
     <div className="looks">
       <div role="group" aria-label="Visual">
-        <button aria-pressed={!tide} onClick={() => change({ ...look, style: 'city' })}>
+        <button aria-pressed={look.style === 'city'} onClick={() => change({ ...look, style: 'city' })}>
           Cidade
         </button>
         <button aria-pressed={tide} onClick={() => change({ ...look, style: 'tide' })}>
           Maré
+        </button>
+        <button aria-pressed={look.style === 'line'} onClick={() => change({ ...look, style: 'line' })}>
+          Linha
         </button>
       </div>
       {tide && (

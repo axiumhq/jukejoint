@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import { heroes } from './heroes';
 import { items } from './items';
 import { imageFor } from './MatchPanel';
+import { rememberMe, savedMe } from './me';
 import { clock, matchTick, type Moment, type Replay, type Scene } from './replay';
 import { describe, matchEnd, reviewDeaths, scoreboard, type DeathReview, type Line, type Verdict } from './review';
 import { color, side } from './WorldMap';
 
-const ME = 'replays.me';
 const format = new Intl.NumberFormat('pt-BR');
 const num = (n: number | null | undefined) => (n == null ? '—' : format.format(n));
 const list = new Intl.ListFormat('pt-BR');
@@ -16,14 +16,6 @@ const verdicts: Record<Verdict, string> = {
   unclear: 'Sem conclusão',
 };
 const levels = { low: 'confiança baixa', medium: 'confiança média' };
-
-function saved() {
-  try {
-    return localStorage.getItem(ME);
-  } catch {
-    return null;
-  }
-}
 
 const columns: [label: string, title: string, value: (l: Line) => number | null | undefined][] = [
   ['Souls', 'Patrimônio no fim da partida', (l) => l.worth],
@@ -164,7 +156,7 @@ export function PostMatch({
   onWanted?: (wanted: boolean | undefined) => void;
   watch: (moment: Moment) => void;
 }) {
-  const [me, setMe] = useState(saved);
+  const [me, setMe] = useState(savedMe);
   const [localSelected, setLocalSelected] = useState(
     () => scene.tracks.find((t) => t.name && t.name === me)?.slot ?? 1,
   );
@@ -212,14 +204,7 @@ export function PostMatch({
   }
 
   function remember() {
-    const next = isMe ? null : track.name!;
-    setMe(next);
-    try {
-      if (next) localStorage.setItem(ME, next);
-      else localStorage.removeItem(ME);
-    } catch {
-      /* sem storage: vale só nesta abertura */
-    }
+    setMe(rememberMe(isMe ? null : track.name!));
   }
 
   return (

@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { MatchPanel, MapReferences, RosterEntry, imageFor, itemName } from './MatchPanel';
 import { TideAdvantage } from './Mare';
 import { PostMatch } from './PostMatch';
+import { LineReport } from './LineReport';
 import { heroes } from './heroes';
 import {
   clock,
@@ -296,7 +297,8 @@ function MapView({
   );
 }
 
-export type View = 'summary' | 'replay';
+/** 'report' only exists in the Linha look. */
+export type View = 'report' | 'summary' | 'replay';
 
 /** Where the replay was left, or the moment to open next. */
 type Place = { tick: number; focus: number; moment?: Moment };
@@ -572,6 +574,7 @@ export function Tactical({
   const left = useRef<Place>(undefined);
   const [postSelected, setPostSelected] = useState<number>();
   const [postWanted, setPostWanted] = useState<boolean>();
+  const [chosen, setChosen] = useState<Moment>();
   const [scene, setScene] = useState<Scene>();
   const [error, fail] = useState('');
   useEffect(() => {
@@ -593,6 +596,23 @@ export function Tactical({
   }, [game]);
   if (!scene) return <p role="status">{error || 'Lendo posições…'}</p>;
   if (view === 'replay') return <Player scene={scene} game={game} tide={tide} place={left} />;
+  function watch(moment: Moment) {
+    left.current = { tick: reviewStart(moment.tick, game.hz, scene!.pauses), focus: moment.slot, moment };
+    setView('replay');
+  }
+  if (view === 'report')
+    return (
+      <LineReport
+        scene={scene}
+        game={game}
+        measured={measured}
+        selected={postSelected}
+        onSelect={setPostSelected}
+        chosen={chosen}
+        onChoose={setChosen}
+        watch={watch}
+      />
+    );
   return (
     <PostMatch
       scene={scene}
@@ -602,10 +622,7 @@ export function Tactical({
       onSelect={setPostSelected}
       wanted={postWanted}
       onWanted={setPostWanted}
-      watch={(moment) => {
-        left.current = { tick: reviewStart(moment.tick, game.hz, scene.pauses), focus: moment.slot, moment };
-        setView('replay');
-      }}
+      watch={watch}
     />
   );
 }
