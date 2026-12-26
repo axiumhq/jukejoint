@@ -1,5 +1,5 @@
 // O autoteste do Campo de Treino, no jogo de verdade. Iniciado com o argumento probe
-// (`modlock dev --no-game --arg probe`), o modo põe um bot no lugar de uma pessoa e roda os
+// (`modlock dev --no-game -- probe`), o modo põe um bot no lugar de uma pessoa e roda os
 // comandos em nome dele, conferindo no servidor o que dá para conferir sem gente: o bot de
 // treino, as almas, o item, a recarga zerada, a vida infinita, a dificuldade, o treino de alvos
 // (tiros de outros, a arma do bot de teste num alvo, a conta da cabeça e do corpo, o relógio, o

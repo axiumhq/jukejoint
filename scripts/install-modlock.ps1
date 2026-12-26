@@ -2,8 +2,8 @@
 # matches the digest GitHub published for the release asset.
 $ErrorActionPreference = 'Stop'
 
-$version = 'v0.1.85'
-$expected = '663245f1390a48c35bd6b41d2ce6a3a790ea475b4088631156172eebdcdec666'
+$version = 'v0.1.159'
+$expected = '6ac1c76dfee52fd481348cffef67491c863d8ab0325ec86311c0956ffe977e9a'
 $url = "https://github.com/paralin/modlock/releases/download/$version/modlock-windows-amd64.exe"
 
 $dir = Join-Path $PSScriptRoot "..\tools\modlock-$version"

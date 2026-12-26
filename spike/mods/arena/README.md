@@ -25,7 +25,7 @@ Lutas num círculo marcado no chão, com gás do lado de fora. Um modo só, com 
 
 ## Configurações do lobby e argumentos
 
-O `mod.json` declara três configurações. No Modlock (v0.1.73 e v0.1.85) a configuração é de cada pessoa (`player.setting`); a Arena lê a de **quem chegou primeiro à sala** entre as pessoas (bots não contam), e ela só vale enquanto ninguém votou naquele grupo. A leitura acontece no começo de cada partida.
+O `mod.json` declara três configurações. No Modlock (v0.1.73, v0.1.85 e v0.1.159) a configuração é de cada pessoa (`player.setting`); a Arena lê a de **quem chegou primeiro à sala** entre as pessoas (bots não contam), e ela só vale enquanto ninguém votou naquele grupo. A leitura acontece no começo de cada partida.
 
 | Chave | Tipo | Padrão |
 |---|---|---|
@@ -33,7 +33,7 @@ O `mod.json` declara três configurações. No Modlock (v0.1.73 e v0.1.85) a con
 | `tempo` | chave | desligada |
 | `pontos` | número de 1 a 15 (duelo e dupla) | 5 |
 
-Argumentos do servidor valem acima de tudo, para quem roda o servidor e para o autoteste: `--arg variante=times`, `--arg tempo`, `--arg pontos=3` e `--arg segundos=60` (a duração com tempo, para testes). A ordem fica: **argumentos do servidor > votação na tela > configuração do lobby de quem chegou primeiro**. O que um argumento fixa aparece na tela desligado, com "definido pelo servidor", e ninguém vota nele.
+Argumentos do servidor valem acima de tudo, para quem roda o servidor e para o autoteste: `variante=times`, `tempo`, `pontos=3` e `segundos=60` (a duração com tempo, para testes). Eles vão depois de `--` no comando (`modlock dev -- variante=times tempo`; até a v0.1.85, cada um ia num `--arg`). A ordem fica: **argumentos do servidor > votação na tela > configuração do lobby de quem chegou primeiro**. O que um argumento fixa aparece na tela desligado, com "definido pelo servidor", e ninguém vota nele.
 
 ## A escolha, por votação
 
@@ -45,7 +45,7 @@ Antes de cada partida (quando a sala abre e depois de cada fim de partida), um p
 - **Herói**: o retrato do herói, o nome e "Seu herói", com o botão **Trocar**, que abre a lista de heróis por cima (a grade com o nome de cada um e o retrato grande do escolhido; vale da primeira rodada). Sem herói, uma silhueta e "Escolha um herói". No espelho, o aviso de que o herói é sorteado a cada rodada.
 - **Pronto**: o botão de latão **Estou pronto**; apertado, vira "Pronto · clique para cancelar", em verde; depois de uma partida, **Jogar de novo**. Embaixo, quem está na sala (retrato ou inicial e o nome; verde quando está pronto; bots com "bot"), e a linha "2 de 3 prontos · falta Mina" (ou "falta você"), com a tecla Tab desenhada e "segure para clicar". Com todo mundo pronto e o modo cabendo, a contagem de 3 corre; se alguém cancela, sai ou o modo deixa de caber, ela para. Sozinha com um bot de treino, basta o pronto da pessoa.
 - **Bots de treino** (só quando servem: sozinha na sala, ou com bots): **Treinar com um bot**, **Mais um bot** (até completar os lados, no máximo 4 lugares) e **Tirar os bots**. Quem chegou primeiro também vê **Marcar o centro aqui**.
-- A partida **não começa sozinha** sem o pronto de todo mundo. A exceção é quando os argumentos do servidor fixam o jeito (`--arg variante=…`) ou no autoteste (`--arg probe`): aí ela começa assim que houver duas pessoas, como antes, sem botão de pronto, e a lista de modos diz "definido pelo servidor".
+- A partida **não começa sozinha** sem o pronto de todo mundo. A exceção é quando os argumentos do servidor fixam o jeito (`variante=…`) ou no autoteste (`probe`): aí ela começa assim que houver duas pessoas, como antes, sem botão de pronto, e a lista de modos diz "definido pelo servidor".
 
 **Durante a partida**, segurando o Tab (o jogo mostra o cursor), aparece um quadro pequeno à esquerda: **Trocar herói** abre a lista de heróis (o novo herói entra na próxima rodada; não aparece no espelho) e, só para quem chegou primeiro à sala, **Marcar o centro aqui** muda o centro do círculo para onde o herói está, a partir da próxima rodada. Sem centro marcado, o centro é o meio do caminho entre os dois lados, no chão. Quem assiste da fila, sem herói, vê o quadro o tempo todo. Enquanto o Tab está segurado, o nosso placar sai da frente do placar do jogo.
 
@@ -65,9 +65,9 @@ Tudo no mesmo desenho do painel (`paleta.tsx`): painéis escuros translúcidos c
 
 ## A vitrine, para a prévia
 
-A prévia do Modlock (`modlock dev --sandbox`) tem uma pessoa de mentira no lugar de quem joga e nenhum bot, então sem ajuda só dá para ver a escolha. Com `--arg vitrine=<estado>`, a Arena não joga: a cada quadro, monta aquele momento com pessoas e números de mentira em volta da pessoa da prévia e põe o anel no chão, para a tela mostrar o momento parado (`vitrine.ts`). Sem o argumento, ou com um estado que não existe, nada disso roda.
+A prévia do Modlock (`modlock dev --sandbox`) tem uma pessoa de mentira no lugar de quem joga e nenhum bot, então sem ajuda só dá para ver a escolha. Com o argumento `vitrine=<estado>` (`modlock dev --sandbox -- vitrine=votacao`), a Arena não joga: a cada quadro, monta aquele momento com pessoas e números de mentira em volta da pessoa da prévia e põe o anel no chão, para a tela mostrar o momento parado (`vitrine.ts`). Sem o argumento, ou com um estado que não existe, nada disso roda.
 
-| `--arg vitrine=…` | O que aparece |
+| `vitrine=…` | O que aparece |
 |---|---|
 | `votacao` | a escolha com 3 pessoas e os votos do desenho (duelo 2, espelho 1; rodadas 2, tempo 1; 5 com 2 votos), 2 de 3 prontos |
 | `heroi` | a mesma escolha com a lista de heróis aberta |
@@ -86,7 +86,7 @@ A prévia do Modlock (`modlock dev --sandbox`) tem uma pessoa de mentira no luga
 - `circulo.ts`: o anel de lasers (ou de texto), o raio que fecha, a distância até a borda, a direção do centro e a conta do gás.
 - `hud.tsx`: o que cada pessoa vê a cada quadro (placar, contagem, faixas, avisos, quedas), o HUD do jogo escondido, o cursor e os botões presos.
 - `paleta.tsx`: as cores, o texto, o painel e o botão de contorno que todas as telas usam.
-- `vitrine.ts`: os momentos de mentira para a prévia (`--arg vitrine=…`).
+- `vitrine.ts`: os momentos de mentira para a prévia (`vitrine=…`).
 - `probe.ts`: o autoteste no servidor do jogo.
 - `test/`: os testes com a SDK falsa.
 
@@ -103,18 +103,18 @@ node ..\..\..\web\node_modules\vitest\vitest.mjs run --config test\vitest.config
 Para conferir que o modo compila e os tipos da SDK batem:
 
 ```powershell
-..\..\..\tools\modlock-v0.1.85\modlock.exe build
+..\..\..\tools\modlock-v0.1.159\modlock.exe build
 node ..\..\..\web\node_modules\typescript\bin\tsc -p tsconfig.json
 ```
 
 **Autoteste no servidor do jogo, sem pessoas** (`probe.ts`). Com o Deadlock fechado e um servidor de cada vez, rode nesta pasta:
 
 ```powershell
-..\..\..\tools\modlock-v0.1.85\modlock.exe dev --no-game --arg probe --arg variante=duelo --arg pontos=3
-..\..\..\tools\modlock-v0.1.85\modlock.exe dev --no-game --arg probe --arg variante=times
-..\..\..\tools\modlock-v0.1.85\modlock.exe dev --no-game --arg probe --arg variante=duelo --arg tempo --arg segundos=40
-..\..\..\tools\modlock-v0.1.85\modlock.exe dev --no-game --arg probe --arg variante=dupla --arg pontos=2
-..\..\..\tools\modlock-v0.1.85\modlock.exe dev --no-game --arg probe --arg variante=espelho
+..\..\..\tools\modlock-v0.1.159\modlock.exe dev --no-game -- probe variante=duelo pontos=3
+..\..\..\tools\modlock-v0.1.159\modlock.exe dev --no-game -- probe variante=times
+..\..\..\tools\modlock-v0.1.159\modlock.exe dev --no-game -- probe variante=duelo tempo segundos=40
+..\..\..\tools\modlock-v0.1.159\modlock.exe dev --no-game -- probe variante=dupla pontos=2
+..\..\..\tools\modlock-v0.1.159\modlock.exe dev --no-game -- probe variante=espelho
 ```
 
 Com o jeito nos argumentos (ou com `probe`), a partida começa sozinha assim que os bots chegam, como antes da tela de escolha; por isso o autoteste não precisou mudar.
@@ -123,7 +123,7 @@ O autoteste põe os bots já nos times que a Arena vai dar a eles (2 no duelo, 4
 
 Rodou de novo em 17/11/2026, já com a tela de escolha, no servidor do Modlock v0.1.73, mapa `dl_midtown`, um servidor de cada vez:
 
-| Comando (`--arg`) | Resultado |
+| Argumentos | Resultado |
 |---|---|
 | `variante=duelo pontos=3` | **PASS**: 3×0, quem venceu na frente da fila, círculo no mesmo lugar nas 3 rodadas |
 | `variante=times` (3 contra 3) | **PASS**: 3×0, fila `Bot 1,Bot 3,Bot 5,Bot 2,Bot 4,Bot 6` |
@@ -132,6 +132,8 @@ Rodou de novo em 17/11/2026, já com a tela de escolha, no servidor do Modlock v
 | `variante=espelho` (2 contra 2) | **PASS**: 3×0, os quatro com o mesmo herói, fila `Bot 1,Bot 3,Bot 2,Bot 4` |
 
 Rodou de novo em 17/11/2026 no Modlock **v0.1.85**, com o painel de votação: **PASS** nos cinco. O anel agora sai como `peças 40 lasers`. Na v0.1.73 ele caía no texto, porque o jogo atualizou e o host não achava mais o `SetAbsOrigin` (o log repetia `signature 'entity.set-abs-origin' does not reach a relative call`), e nenhum modelo ou efeito podia ser posto no mapa.
+
+Rodou de novo em 25/12/2026 no Modlock **v0.1.159**, depois da atualização do Deadlock do mesmo dia (ClientVersion 6962): **PASS** nos cinco, com `peças 40 lasers` em todos e nenhuma chamada ao host recusada. Nessa versão do jogo, a v0.1.85 não acha mais as assinaturas de itens, habilidades, busca de entidades e colisão.
 
 Em todos, o gás pegou no primeiro segundo fora do círculo: cerca de 8% da vida máxima por golpe (96 de 1195, por exemplo).
 

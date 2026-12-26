@@ -127,7 +127,7 @@ export class Ring {
     const made: WorldObject[] = []
     for (let i = MARKERS - 1; i >= 0; i--) {
       const next = i === MARKERS - 1 ? this.closer : made[0]
-      const anchor = next?.entity()
+      const anchor = next?.entity
       const beam = createParticle({
         resource: RING_EFFECT,
         position: at(i),
