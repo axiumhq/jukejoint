@@ -2,13 +2,14 @@
 // chão com gás do lado de fora. As regras ficam em arena.ts, o círculo e o gás em circulo.ts, a
 // tela de escolha em escolha.tsx, o placar na tela em hud.tsx e o autoteste com bots em probe.ts.
 //
-// O jeito de jogar vem dos argumentos do servidor (`--arg variante=times --arg tempo`), depois da
+// O jeito de jogar vem dos argumentos do servidor (`-- variante=times tempo`), depois da
 // votação na tela, depois da configuração do lobby de quem chegou primeiro. Tudo se escolhe na
 // tela; os comandos abaixo ficam só como reserva e nenhum texto manda ninguém para eles.
 //
-// Com `--arg vitrine=<estado>` (só para a prévia do Modlock, vitrine.ts), o modo não joga: monta
+// Com o argumento `vitrine=<estado>` (só para a prévia do Modlock, vitrine.ts), o modo não joga: monta
 // aquele momento com dados de mentira a cada quadro, para a tela da prévia mostrar.
-import { command, log, onDamage, onDamaged, onFrame, onPlayerJoin, onPlayerLeave, onStart, onWorld, precache, Strays } from 'modlock'
+import { command, log, onDamage, onDamaged, onFrame, onPlayerJoin, onPlayerLeave, onStart, onWorld, precache } from 'modlock'
+import { Strays } from 'modlock/kit'
 
 import {
   chooseHero,

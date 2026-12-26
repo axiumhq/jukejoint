@@ -28,10 +28,9 @@ import {
   log,
   players,
   sequence,
-  settle,
-  Standings,
 } from 'modlock'
 import * as cvar from 'modlock/console'
+import { settle, Standings } from 'modlock/kit'
 
 export const WINS_NEEDED = 3
 export const ROUND_SECONDS = 90
@@ -263,7 +262,7 @@ function startMatch() {
 /**
  * O kit da rodada, igual para os dois: os primeiros itens da build recomendada do herói, na
  * ordem de compra. Sem build, dois itens de cada aba, de nível 1 ou 2, sem ativos. No servidor
- * do Modlock (v0.1.73 e v0.1.85) o heroBuild volta vazio (o autoteste mostrou 0 itens), então
+ * do Modlock (v0.1.73, v0.1.85 e v0.1.159) o heroBuild volta vazio (o autoteste mostrou 0 itens), então
  * hoje vale o sorteio; o log diz qual dos dois saiu.
  */
 export function loadout(hero: string): string[] {

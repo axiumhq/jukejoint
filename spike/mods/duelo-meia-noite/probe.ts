@@ -1,5 +1,5 @@
 // O autoteste do duelo, no jogo de verdade. Iniciado com o argumento probe
-// (`modlock dev --no-game --arg probe`), o modo põe dois bots no servidor, espera a rodada
+// (`modlock dev --no-game -- probe`), o modo põe dois bots no servidor, espera a rodada
 // valer, confere que os dois têm o mesmo herói e estão frente a frente na arena, derruba o
 // segundo bot três vezes e confere o placar e a fila no fim. Sai com PASS ou FAIL.
 // O formato vem do exemplo arena do Modlock (MIT, paralin/modlock).

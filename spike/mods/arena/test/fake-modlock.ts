@@ -94,7 +94,7 @@ export interface FakeEffect {
   anchors?: { index: number; entity: number }[]
   inactive: boolean
   removed: boolean
-  entity(): number
+  readonly entity: number
   move(p: Vec): boolean
   remove(): boolean
 }
@@ -342,7 +342,7 @@ export const createParticle = (o: { resource: string; position: Vec; color?: num
     anchors: o.anchors ? [...o.anchors] : undefined,
     inactive: !!o.inactive,
     removed: false,
-    entity: () => 5000 + id,
+    entity: 5000 + id,
     move(p) { e.position = { ...p }; return true },
     remove() { e.removed = true; return true },
   }

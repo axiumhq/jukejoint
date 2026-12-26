@@ -4,7 +4,7 @@
  */
 import type { AppInfo, CheckReport } from './api';
 
-export const SAMPLE_APP: AppInfo = { name: 'Jukejoint', scheme: 'jukejoint', version: '0.1.0', modlockVersion: 'v0.1.85', apiUrl: null, dev: true };
+export const SAMPLE_APP: AppInfo = { name: 'Jukejoint', scheme: 'jukejoint', version: '0.1.0', modlockVersion: 'v0.1.159', apiUrl: null, dev: true };
 
 export const SAMPLE_CHECK: CheckReport = {
   binary: {
@@ -13,12 +13,12 @@ export const SAMPLE_CHECK: CheckReport = {
     folder: 'C:\\Users\\voce\\AppData\\Local\\Jukejoint',
     exists: true,
     vanished: false,
-    sizeBytes: 88_477_184,
-    sha256: '663245f1390a48c35bd6b41d2ce6a3a790ea475b4088631156172eebdcdec666',
-    expectedSha256: '663245f1390a48c35bd6b41d2ce6a3a790ea475b4088631156172eebdcdec666',
+    sizeBytes: 104_135_168,
+    sha256: '6ac1c76dfee52fd481348cffef67491c863d8ab0325ec86311c0956ffe977e9a',
+    expectedSha256: '6ac1c76dfee52fd481348cffef67491c863d8ab0325ec86311c0956ffe977e9a',
     hashOk: true,
-    version: 'v0.1.85',
-    expectedVersion: 'v0.1.85',
+    version: 'v0.1.159',
+    expectedVersion: 'v0.1.159',
     versionOk: true,
   },
   daemon: {
@@ -28,7 +28,7 @@ export const SAMPLE_CHECK: CheckReport = {
     socketPathTooLong: false,
     status: {
       pid: 72128,
-      release: 'v0.1.85',
+      release: 'v0.1.159',
       since: '2026-11-03 13:09:53',
       clients: 1,
       peer: '12D3KooWJgFBUDpUMHnrLnuYhT3VMBagjQzmKdA7seKk61BfYgrS',

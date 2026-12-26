@@ -557,7 +557,7 @@ describe('Arena: o anel no mundo', () => {
       expect(b.anchors?.[0].index).toBe(1)
     }
     // O último trecho segue o ponto parado no começo do anel; os outros, o trecho seguinte.
-    const byEntity = new Map(fx.map((e) => [e.entity(), e]))
+    const byEntity = new Map(fx.map((e) => [e.entity, e]))
     const ends = beams.map((b) => byEntity.get(b.anchors![0].entity)!)
     expect(ends.filter((e) => e === closer).length).toBe(1)
     expect(new Set(ends).size).toBe(l.c.MARKERS)
