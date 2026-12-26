@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useFriends, useLiveStats, useMediaQuery } from '../hooks';
 import { formatNumber, t } from '../i18n';
 import { live as L } from '../i18n/live';
-import { desktop, IN_DESKTOP } from '../lib/desktop';
+import { IN_DESKTOP } from '../lib/desktop';
 import { friendsIn } from '../lib/friends';
 import { handoffState, roster } from '../lib/room';
 import { useSession } from '../state/session';
@@ -264,19 +264,13 @@ function NavItems({ items = IN_DESKTOP ? navItems().filter((n) => !n.webOnly) : 
 }
 
 function ReplaysAction({ compact }: { compact?: boolean }) {
-  const { pushToast } = useSession();
   if (!IN_DESKTOP) return null;
-  const open = () => {
-    void desktop.openReplaysWindow().catch((e: { message?: string }) => {
-      pushToast(e?.message || 'Não foi possível abrir Replays.');
-    });
-  };
   return (
-    <button type="button" className={compact ? 'bn-replays' : 'nav-action'} onClick={open}>
+    <NavLink to="/replays" className={compact ? 'bn-replays' : undefined}>
       <Icon name="navToday" />
       <span className="nav-t">Replays</span>
       {!compact && <span className="nav-beta">Beta</span>}
-    </button>
+    </NavLink>
   );
 }
 

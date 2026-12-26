@@ -1,5 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+
+const desktopSrc = fileURLToPath(new URL('../desktop/src', import.meta.url));
 
 /**
  * Carga direta numa tela em chunk próprio: main.tsx espera o chunk da URL antes do primeiro render
@@ -13,6 +16,7 @@ const ROUTE_CHUNKS: Record<string, string> = {
   modos: 'src/pages/Mode.tsx',
   instalar: 'src/pages/Install.tsx',
   novidades: 'src/pages/News.tsx',
+  replays: 'src/pages/Replays.tsx',
 };
 
 function routePreload(): Plugin {
@@ -49,7 +53,8 @@ function routePreload(): Plugin {
 
 export default defineConfig({
   plugins: [react(), routePreload()],
+  resolve: { alias: { '@desktop': desktopSrc } },
   test: { setupFiles: ['./src/test/setup.ts'] },
-  server: { port: 5173 },
+  server: { port: 5173, fs: { allow: ['.', desktopSrc] } },
   preview: { port: 4173 },
 });

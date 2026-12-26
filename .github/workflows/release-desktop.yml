@@ -57,6 +57,34 @@ jobs:
         shell: pwsh
         run: ./scripts/install-modlock.ps1
 
+      - name: Checkout replay reader
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: axiumhq/deadlock-replay
+          path: .deadlock-replay
+          token: ${{ secrets.DEADLOCK_REPLAY_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Set up Java for replay reader
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Build bundled replay reader
+        shell: pwsh
+        run: |
+          ./.deadlock-replay/build-windows.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'O build do leitor de replays falhou.' }
+          $built = Get-ChildItem '.deadlock-replay/target' -Directory -Filter 'reader.*' |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $built) { throw 'Pasta reader.* não encontrada após build-windows.ps1.' }
+          $dest = 'desktop/src-tauri/resources/reader'
+          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+          New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+          Copy-Item -Recurse -Force $built.FullName $dest
+          Remove-Item -Recurse -Force '.deadlock-replay'
+
       - name: Build packaged app files
         shell: pwsh
         env:

@@ -46,11 +46,13 @@ const installRoute = lazyRoute(() => import('./pages/Install'), 'Install');
 const newsRoute = lazyRoute(() => import('./pages/News'), 'News');
 const roomRoute = lazyRoute(() => import('./pages/Room'), 'Room');
 const quickRoute = lazyRoute(() => import('./pages/QuickPlay'), 'QuickPlay');
+const replaysRoute = lazyRoute(() => import('./pages/Replays'), 'Replays');
 const { ModesIndex, ModePage } = modeRoute.views;
 const { Install } = installRoute.views;
 const { News } = newsRoute.views;
 const { Room } = roomRoute.views;
 const { QuickPlay } = quickRoute.views;
+const { Replays } = replaysRoute.views;
 
 /** Primeiro segmento do caminho → chunk da tela (o mesmo mapa das <Route> abaixo). */
 const CHUNKS: Record<string, () => Promise<unknown>> = {
@@ -59,6 +61,7 @@ const CHUNKS: Record<string, () => Promise<unknown>> = {
   modos: modeRoute.preload,
   instalar: installRoute.preload,
   novidades: newsRoute.preload,
+  replays: replaysRoute.preload,
 };
 
 /** Baixa o chunk da tela de `pathname`, se ela tiver um. Nunca rejeita. */
@@ -161,6 +164,14 @@ export function App() {
                 element={
                   <Suspense fallback={<RouteWait />}>
                     <News />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="replays"
+                element={
+                  <Suspense fallback={<RouteWait />}>
+                    <Replays />
                   </Suspense>
                 }
               />
