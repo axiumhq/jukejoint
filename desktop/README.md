@@ -317,7 +317,7 @@ A janela abre na lista de partidas, que funciona sem rede. Cada item mostra os h
 
 **Excluir** apaga somente a pasta da partida em replay-lab-v1. O .dem original não é alterado. A exclusão e a importação não rodam ao mesmo tempo na mesma janela. Se sobrarem arquivos no disco, a limpeza continua na próxima abertura. Uma importação interrompida é apagada depois de uma hora. Uma pasta danificada aparece sinalizada, sem impedir o uso das demais. Links para outras pastas não são seguidos.
 
-A janela tem dois visuais, escolhidos no topo e salvos no computador. **Cidade** é o padrão. **Maré** tem luz clara e escura, e o fundo avança para o lado da equipe com vantagem em souls. O estilo fica em `src/mare.css` e só vale com `data-look="tide"`.
+Replays usa o tema e o idioma do Jukejoint. Sem uma escolha salva, o app consulta o idioma do sistema. O placar mostra o jogador e o herói. No mapa, a lista começa com os nomes disponíveis e permite alternar para heróis. A legenda identifica as estruturas, unidades e marcas da linha do tempo.
 
 Ao abrir uma partida, a tela **Pós-jogo** mostra o placar e as mortes do jogador escolhido. "Rever" abre o replay 8 s antes. O placar e o autor de cada morte vêm de `score-v1.jsonl`. Partidas importadas com um leitor antigo mostram só o que já tinham, e reimportar o .dem completa o resto. As regras em `src/review.ts` são as do deadlock-analytics. Os limites não foram validados com jogadores, e "vale rever" não quer dizer erro. "Este sou eu" guarda o nome do jogador só neste computador.
 
@@ -331,7 +331,7 @@ Com a telemetria, clique no gráfico para navegar pela diferença de patrimônio
 
 Antes do build, rode opcionalmente `python3 scripts/cache-replay-media.py` com curl instalado para baixar retratos e ícones da Deadlock API. O cache local fica fora do Git. Sem ele, a interface usa texto. A reprodução funciona offline.
 
-Na versão com mundo dinâmico, reimporte partidas antigas para gerar `world-v1.jsonl`. O arquivo local armazena os nomes registrados no replay mesmo quando o botão **Nomes** está desligado. Não compartilhe o arquivo se quiser preservar a privacidade dos participantes. O botão alterna a lista lateral entre heróis e jogadores. Selecione um herói para acompanhar, use a roda ou os botões de zoom e arraste o mapa ampliado. **Visão geral** restaura a câmera.
+Na versão com mundo dinâmico, reimporte partidas antigas para gerar `world-v1.jsonl`. O arquivo local armazena os nomes registrados no replay mesmo quando a lista mostra só os heróis. Não compartilhe o arquivo se quiser preservar a privacidade dos participantes. O botão alterna a lista lateral entre heróis e jogadores. Selecione um herói para acompanhar, use a roda ou os botões de zoom e arraste o mapa ampliado. **Visão geral** restaura a câmera.
 
 Os horários da linha do tempo seguem o relógio da partida. Pausas não contam e são puladas na reprodução, nos saltos de dez segundos e na revisão de eventos. Reimporte partidas antigas para gerar `clock-v1.jsonl`. Sem esse arquivo, os horários após uma pausa ficam adiantados. A reimportação também refaz a recarga da ultimate, que tinha o mesmo desvio.
 

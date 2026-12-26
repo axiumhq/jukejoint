@@ -1,3 +1,4 @@
+import { setLocale } from '../../web/src/i18n/locale.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseFrames } from './replay.ts';
@@ -62,6 +63,9 @@ test('a lone death against two enemies is worth reviewing', () => {
   assert.equal(last.signal, 'alone');
   assert.equal(last.confidence, 'medium');
   assert.deepEqual(last.enemies, [7, 8]);
+  setLocale('en');
+  assert.match(describe(last, (s) => 'H' + s).reason, /2 enemies \(H7 and H8\)/);
+  setLocale('pt-BR');
   assert.match(describe(last, (s) => 'H' + s).reason, /Sem aliado por perto.*2 inimigos \(H7 e H8\)/);
 });
 

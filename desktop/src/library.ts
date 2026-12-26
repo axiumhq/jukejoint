@@ -1,3 +1,4 @@
+import { getLocale } from '../../web/src/i18n/locale.ts';
 import type { Pause, Replay } from './replay';
 
 /** Dates are in Unix seconds. The replay itself does not carry the match date yet. */
@@ -54,5 +55,5 @@ export function fileSize(bytes: number) {
     bytes /= 1000;
     i++;
   }
-  return bytes.toLocaleString('pt-BR', { maximumFractionDigits: i > 1 && bytes < 100 ? 1 : 0 }) + ' ' + units[i];
+  return bytes.toLocaleString(getLocale(), { maximumFractionDigits: i > 1 && bytes < 100 ? 1 : 0 }) + ' ' + units[i];
 }

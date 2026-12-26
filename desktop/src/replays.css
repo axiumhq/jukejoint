@@ -155,8 +155,10 @@
 .tacmap small {
   top: auto;
   bottom: 10px;
-  font-size: 9px;
-  color: #bdb8ac;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: #ebe4d7;
 }
 .player-pin {
   cursor: pointer;
@@ -696,4 +698,47 @@
   .deaths {
     max-height: none;
   }
+}
+.board .identity bdi {
+  display: block;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board .identity bdi + span {
+  font-size: 12px;
+  color: var(--tx-2);
+}
+.map-key {
+  margin-block: 10px;
+  font-size: 14px;
+}
+.map-key summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--acc);
+}
+.map-key div,
+.map-key span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-key div {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 10px;
+}
+.map-key p,
+.scores > p {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--tx-2);
+  margin: 6px 0;
+}
+.deaths {
+  overflow-wrap: anywhere;
+}
+.deaths header button {
+  flex-shrink: 0;
 }

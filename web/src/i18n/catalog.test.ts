@@ -1,3 +1,4 @@
+import { replays } from './replays';
 import { afterAll, describe, expect, it } from 'vitest';
 import { modes } from '../data/modes';
 import { cartao } from './cartao';
@@ -60,6 +61,7 @@ describe('catálogo em inglês', () => {
 
   it('os textos ao vivo, do app desktop e da /instalar não têm português', () => {
     expect(englishLeaks('live', () => ({ ...live }))).toEqual([]);
+    expect(englishLeaks('replays', () => ({ ...replays }))).toEqual([]);
     expect(englishLeaks('desktop', () => ({ ...desktop }))).toEqual([]);
     expect(englishLeaks('install', () => ({ ...installTexts }))).toEqual([]);
     expect(englishLeaks('mesa', () => ({ ...mesa }))).toEqual([]);

@@ -1,8 +1,8 @@
-import { Structure, Units, Midtown, mapAvailable, xy, color, side, place } from './WorldMap';
+import { replays as msg, replayError } from '../../web/src/i18n/replays';
+import { MapLegend, Structure, Units, Midtown, mapAvailable, xy, color, side, place } from './WorldMap';
 import { type CSSProperties, type RefObject, memo, useRef, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { MatchPanel, MapReferences, RosterEntry, imageFor, itemName } from './MatchPanel';
-import { TideAdvantage } from './Mare';
 import { PostMatch } from './PostMatch';
 import { heroes } from './heroes';
 import {
@@ -150,7 +150,7 @@ function MapView({
           drag.current = null;
         }}
         role="group"
-        aria-label="Mapa tático da gravação"
+        aria-label={msg.mapLabel}
         viewBox={`${origin(cx)} ${origin(cy)} ${span} ${span}`}
       >
         <Terrain scene={scene} detail={detail} />
@@ -273,22 +273,22 @@ function MapView({
         }}
         disabled={!focus && zoom === 1}
       >
-        {focus ? (heroes[scene.tracks[focus - 1]!.hero] ?? focus) + ' · Voltar ao mapa' : 'Visão geral'}
+        {focus ? (heroes[scene.tracks[focus - 1]!.hero] ?? focus) + msg.back : msg.overview}
       </button>
       <div className="map-tools">
-        <button aria-label="Ampliar" onClick={() => changeZoom(zoom * 1.4)}>
+        <button aria-label={msg.zoomIn} onClick={() => changeZoom(zoom * 1.4)}>
           +
         </button>
-        <button aria-label="Reduzir" onClick={() => changeZoom(zoom / 1.4)}>
+        <button aria-label={msg.zoomOut} onClick={() => changeZoom(zoom / 1.4)}>
           −
         </button>
         {mapAvailable && (
           <button
-            title="Midtown · referência do mapa, pode variar por versão"
+            title={msg.midtown}
             aria-pressed={detail}
             onClick={() => toggleDetail(!detail)}
           >
-            Ruas
+            {msg.streets}
           </button>
         )}
       </div>
@@ -304,12 +304,10 @@ type Place = { tick: number; focus: number; moment?: Moment };
 function Player({
   scene,
   game,
-  tide,
   place: left,
 }: {
   scene: Scene;
   game: Replay;
-  tide: boolean;
   place: RefObject<Place | undefined>;
 }) {
   const [tick, seek] = useState(
@@ -319,7 +317,7 @@ function Player({
   const [playing, play] = useState(!!left.current?.moment);
   const [speed, rate] = useState(1);
   const [focus, setFocus] = useState(left.current?.focus ?? 0);
-  const [names, showNames] = useState(false);
+  const [names, showNames] = useState(() => scene.tracks.some((t) => t.name));
   const [filter, setFilter] = useState('all');
   const [review, mark] = useState(left.current?.moment);
   useEffect(() => {
@@ -350,17 +348,19 @@ function Player({
     return () => window.removeEventListener('keydown', shortcut);
   }, [game, scene]);
   const name = (slot: number) => {
+    const player = scene.tracks[slot - 1]?.name;
+    if (names && player) return player;
     const id = game.heroes[slot - 1]?.[1];
-    return id ? (heroes[id] ?? 'Herói #' + id) : 'Desconhecido';
+    return id ? (heroes[id] ?? msg.heroId + id) : msg.unknown;
   };
   const follow = (slot: number) => setFocus((f) => (f === slot ? 0 : slot));
   const title = (e: Moment) =>
     e.urn
-      ? e.urn + ' · ' + name(e.slot)
+      ? (e.urn === 'carry' ? msg.carry : msg.delivery) + ' · ' + name(e.slot)
       : e.trade
         ? name(e.slot) + ' · ' + itemName(e.trade.id)
         : e.site
-          ? place[e.site.kind] + ' · ' + side(e.site.team)
+          ? place()[e.site.kind] + ' · ' + side(e.site.team)
           : name(e.slot);
   const events = useMemo(() => {
     if (filter === 'urn') return scene.urns;
@@ -414,15 +414,17 @@ function Player({
   return (
     <>
       {!scene.world.size && (
-        <p>Reimporte o .dem com o leitor atualizado para incluir nomes, estruturas e tropas.</p>
+        <p>{msg.remap}</p>
       )}
       <div className="player">
+      <MapLegend />
+      {!scene.tracks.some((t) => t.name) && <p>{msg.noNames}</p>}
       <div className="tactical">
         <aside className="teams">
           {[2, 3].map((team) => (
             <div key={team}>
               <h3 style={{ color: color(team) }}>
-                {side(team)} <span>Mortes</span>
+                {side(team)} <span>{msg.deaths}</span>
               </h3>
               {scene.tracks
                 .filter((t) => t.team === team)
@@ -452,34 +454,31 @@ function Player({
           />
           <button
             className="names"
+            aria-label={msg.toggle}
             aria-pressed={names}
             disabled={!scene.tracks.some((t) => t.name)}
             title={
               scene.tracks.some((t) => t.name)
-                ? 'Alternar nomes na lista de jogadores'
-                : 'Reimporte o .dem com o novo leitor'
+                ? msg.toggle
+                : msg.retry
             }
             onClick={() => showNames(!names)}
           >
-            Nomes {names ? '✓' : ''}
+            {names ? msg.players : msg.heroes}
           </button>
-          <small title="Visão global do replay. Vermelho indica dano recente em estruturas.">
-            {scene.world.size
-              ? '● Tropas e jungle　+ Bônus　M Boss　U Urna　R Rejuv'
-              : '● Jungle　+ Pickup　M Mid Boss'}
-          </small>
+          <small>{scene.world.size ? msg.units : 'Jungle'} · + {msg.bonus} · M Mid Boss</small>
         </section>
         <aside className="moments">
-          {enriched && (!tide || focus > 0) && <MatchPanel scene={scene} focus={focus} tick={tick} ticks={game.ticks} jump={jump} />}
-          <select aria-label="Filtrar eventos" value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="all">Eventos ({scene.events.length})</option>
-            <option value="deaths">Mortes ({game.deaths.length})</option>
-            {enriched && <option value="trades">Itens{focus ? ' · ' + name(focus) : ''}</option>}
-            {!!scene.urns.length && <option value="urn">Urna</option>}
-            <option value="sites">Estruturas</option>
-            {focus > 0 && <option value="player">Mortes de {name(focus)}</option>}
+          {enriched && <MatchPanel scene={scene} focus={focus} tick={tick} ticks={game.ticks} jump={jump} />}
+          <select aria-label={msg.filter} value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="all">{msg.events} ({scene.events.length})</option>
+            <option value="deaths">{msg.deaths} ({game.deaths.length})</option>
+            {enriched && <option value="trades">{msg.items}{focus ? ' · ' + name(focus) : ''}</option>}
+            {!!scene.urns.length && <option value="urn">{msg.urn}</option>}
+            <option value="sites">{msg.sites}</option>
+            {focus > 0 && <option value="player">{msg.deathsOf}{name(focus)}</option>}
           </select>
-          <small>{filter === 'trades' ? 'Compra +　Remoção −' : 'Rever 8 s antes'}</small>
+          <small>{filter === 'trades' ? msg.transactions : msg.before}</small>
           <div key={filter + (filter === 'player' || filter === 'trades' ? focus : 0)}>
             {events.map((e, i) => (
               <button key={i} aria-pressed={review === e} onClick={() => reviewMoment(e)}>
@@ -490,13 +489,12 @@ function Player({
                 {e.trade && focus ? itemName(e.trade.id) : title(e)}
               </button>
             ))}
-            {!events.length && <p>Sem eventos.</p>}
+            {!events.length && <p>{msg.empty}</p>}
           </div>
         </aside>
       </div>
       <div className="transport">
         <div className="timeline">
-          {tide && <TideAdvantage scene={scene} tick={tick} ticks={game.ticks} jump={jump} />}
           {events.map((e, i) => (
             <button
               key={i}
@@ -516,7 +514,7 @@ function Player({
         </div>
         <input
           type="range"
-          aria-label="Tempo de gravação"
+          aria-label={msg.time}
           min={0}
           max={game.ticks}
           step={1}
@@ -526,7 +524,7 @@ function Player({
         <div className="controls">
           <button onClick={() => step(-10)}>−10 s</button>
           <button className="primary" onClick={toggle}>
-            {playing ? 'Pausar' : 'Reproduzir'}
+            {playing ? msg.pause : msg.play}
           </button>
           <button onClick={() => step(10)}>+10 s</button>
           <strong>
@@ -537,12 +535,12 @@ function Player({
             Math.abs(matchTick(scene.pauses, review.tick) - matchTick(scene.pauses, tick)) < 9 * game.hz
               ? title(review) + ' · ' + time(review.tick)
               : filter === 'urn'
-                ? 'U Urna'
+                ? msg.urnKey
                 : filter === 'trades'
-                  ? 'Transações'
-                  : '◆ Estrutura   × Morte'}
+                  ? msg.trades
+                  : msg.eventKey}
           </span>
-          <select aria-label="Velocidade" value={speed} onChange={(e) => rate(+e.target.value)}>
+          <select aria-label={msg.speed} value={speed} onChange={(e) => rate(+e.target.value)}>
             {[0.25, 0.5, 1, 2, 4, 8].map((n) => (
               <option key={n} value={n}>
                 {n}×
@@ -558,13 +556,11 @@ function Player({
 
 export function Tactical({
   game,
-  tide,
   measured,
   view,
   setView,
 }: {
   game: Replay;
-  tide: boolean;
   measured: boolean;
   view: View;
   setView: (view: View) => void;
@@ -585,14 +581,14 @@ export function Tactical({
         if (active) setScene(parseFrames(new TextDecoder().decode(bytes), game));
       })
       .catch((e) => {
-        if (active) fail(String(e));
+        if (active) fail(replayError(e));
       });
     return () => {
       active = false;
     };
   }, [game]);
-  if (!scene) return <p role="status">{error || 'Lendo posições…'}</p>;
-  if (view === 'replay') return <Player scene={scene} game={game} tide={tide} place={left} />;
+  if (!scene) return <p role="status">{error || msg.loading}</p>;
+  if (view === 'replay') return <Player scene={scene} game={game} place={left} />;
   return (
     <PostMatch
       scene={scene}

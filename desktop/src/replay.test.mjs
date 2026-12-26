@@ -133,11 +133,11 @@ test('urn delivery requires consecutive samples and an opposite endpoint', () =>
   const urn = (tick, x, slot) => ['world', tick, 32, [['urn', 77, x, 0, 2, 0, 0, slot]]];
   const events = (x, end) =>
     parseFrames(text([...data, urn(32, -6500, 0), urn(64, x, 1), ['world', end, 32, []]]), game).urns;
-  assert.equal(events(6400, 96)[1].urn, 'Entrega provável');
+  assert.equal(events(6400, 96)[1].urn, 'delivery');
   assert.equal(events(6400, 128).length, 1);
   assert.equal(events(0, 96).length, 1);
   // The second urn was first seen while carried, so the spawn of the first one says nothing about it.
   const again = [urn(32, -6500, 0), urn(64, 6400, 1), ['world', 96, 32, []], urn(128, 6400, 2), ['world', 160, 32, []]];
   const { urns } = parseFrames(text([...data, ...again]), game);
-  assert.equal(urns.filter((e) => e.urn === 'Entrega provável').length, 1);
+  assert.equal(urns.filter((e) => e.urn === 'delivery').length, 1);
 });
