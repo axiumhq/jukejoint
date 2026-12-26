@@ -65,11 +65,14 @@ function Curve({
     const line = 'M' + group.map((p) => `${x(p.seconds)} ${y(p.delta)}`).join('L');
     return { line, area: line + `L${x(group.at(-1)!.seconds)} ${zero}H${x(group[0]!.seconds)}Z` };
   });
-  const at = (seconds: number) => {
-    let best = points[0]!;
-    for (const p of points) if (Math.abs(p.seconds - seconds) < Math.abs(best.seconds - seconds)) best = p;
-    return best.delta;
-  };
+  const pins = deaths.flatMap((death, index) => {
+    const { seconds } = death;
+    const group = segments.find((g) => g[0]!.seconds <= seconds && seconds <= g.at(-1)!.seconds);
+    if (!group) return [];
+    let best = group[0]!;
+    for (const p of group) if (Math.abs(p.seconds - seconds) < Math.abs(best.seconds - seconds)) best = p;
+    return [{ ...death, index, top: y(best.delta) }];
+  });
   const wide = width >= deaths.length * 84;
   const gap = Math.min(wide ? 84 : 44, width / Math.max(1, deaths.length));
   const half = gap / 2;
@@ -126,22 +129,22 @@ function Curve({
           ))}
           <path className="zero" d={`M0 ${zero}H100`} />
           {width > 0 &&
-            deaths.map((d, i) => (
+            pins.map((d) => (
               <path
                 key={d.moment.tick}
                 className="pin"
-                d={`M${(xs[i]! / width) * 100} -6L${x(d.seconds)} ${y(at(d.seconds))}`}
+                d={`M${(xs[d.index]! / width) * 100} -6L${x(d.seconds)} ${d.top}`}
               />
             ))}
         </svg>
-        {deaths.map((d) => (
+        {pins.map((d) => (
           <button
             className="death-pin"
             title={killer(d.moment).text + ' · ' + clock(d.seconds)}
             aria-label={killer(d.moment).text + ' · ' + clock(d.seconds)}
             onClick={() => choose(d.moment)}
             key={d.moment.tick}
-            style={{ left: x(d.seconds) + '%', top: y(at(d.seconds)) + '%' }}
+            style={{ left: x(d.seconds) + '%', top: d.top + '%' }}
           >
             ×
           </button>
@@ -215,6 +218,7 @@ export function Duels({ scene, game, selected, name }: MatchProps) {
 }
 
 export function LineReport({
+  measured,
   scene,
   game,
   selected,
@@ -223,13 +227,17 @@ export function LineReport({
   watch,
   name,
 }: MatchProps & {
+  measured: boolean;
   lines: Line[];
   select: (slot: number) => void;
   watch: (moment: Moment) => void;
 }) {
   const [panel, show] = useState<Stat | 'early'>();
   const curve = useMemo(() => soulsCurve(scene, game, selected), [scene, game, selected]);
-  const early = useMemo(() => soulsPlace(scene, game, selected), [scene, game, selected]);
+  const early = useMemo(
+    () => (measured ? soulsPlace(scene, game, selected) : null),
+    [scene, game, selected, measured],
+  );
   const end = matchEnd(scene)?.tick ?? game.ticks;
   const deaths = scene.events
     .filter((e) => !e.site && e.slot === selected && e.tick <= end)

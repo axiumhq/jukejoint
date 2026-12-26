@@ -1,6 +1,6 @@
 import { replays as msg } from '../../web/src/i18n/replays';
 import { getLocale } from '../../web/src/i18n/locale';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { heroes } from './heroes';
 import { items } from './items';
 import { LineReport, Duels } from './LineReport';
@@ -177,6 +177,7 @@ export function PostMatch({
   onWanted: (wanted: boolean | undefined) => void;
   watch: (moment: Moment) => void;
 }) {
+  const focusAnalysis = useRef(false);
   const reviews = useMemo(() => reviewDeaths(scene, game, measured), [scene, game, measured]);
   const lines = useMemo(() => scoreboard(scene, game), [scene, game]);
   const moments = useMemo(() => scene.events.filter((e) => !e.site), [scene]);
@@ -271,13 +272,20 @@ export function PostMatch({
           </button>
         )}
         {view !== 'analysis' && (
-          <button className="primary" onClick={analyze}>
+          <button
+            className="primary"
+            onClick={() => {
+              focusAnalysis.current = true;
+              analyze();
+            }}
+          >
             {msg.analyze} ({mine.length})
           </button>
         )}
       </div>
       {view === 'report' && (
         <LineReport
+          measured={measured}
           scene={scene}
           game={game}
           selected={selected}
@@ -323,7 +331,17 @@ export function PostMatch({
       {view === 'analysis' && (
         <section className="deaths" aria-label={msg.deathsOf + name(selected)}>
           <header>
-            <h2>{name(selected)}</h2>
+            <h2
+              tabIndex={-1}
+              ref={(heading) => {
+                if (heading && focusAnalysis.current) {
+                  focusAnalysis.current = false;
+                  heading.focus();
+                }
+              }}
+            >
+              {name(selected)}
+            </h2>
           </header>
           <p>
             {mine.length === 0
