@@ -95,39 +95,8 @@ pub fn run() {
                 Some((Ok(Link::Join(id)), _)) => format!("sala/{}", id.as_str()),
                 _ => String::new(),
             };
-            if cfg!(windows) && !tauri::is_dev() {
-                create_startup_window(app.handle())?;
-                let h = app.handle().clone();
-                let startup_engine = engine.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(e) = check_startup_update(&h).await {
-                        eprintln!("não foi possível atualizar ao iniciar: {e}");
-                    }
-                    let mut startup_path = start;
-                    let pending = std::mem::take(&mut *h.state::<PendingLinks>().0.lock().unwrap());
-                    for url in pending {
-                        if let Ok(Link::Join(id)) = deeplink::parse(&url, SLUG) {
-                            startup_path = format!("sala/{}", id.as_str());
-                        }
-                    }
-                    if let Err(e) = create_main_window(&h, &startup_path) {
-                        eprintln!("não foi possível abrir o app: {e}");
-                        h.exit(1);
-                        return;
-                    }
-                    let pending = std::mem::take(&mut *h.state::<PendingLinks>().0.lock().unwrap());
-                    for url in pending {
-                        handle_link(&h, &url);
-                    }
-                    if let Some(window) = h.get_webview_window("startup") {
-                        let _ = window.close();
-                    }
-                    check_engine_on_start(h, startup_engine);
-                });
-            } else {
-                create_main_window(app.handle(), &start)?;
-                check_engine_on_start(app.handle().clone(), engine.clone());
-            }
+            create_main_window(app.handle(), &start)?;
+            check_engine_on_start(app.handle().clone(), engine.clone());
             match &first {
                 Some((Ok(Link::Auth(_)), _)) => eprintln!("auth link received at cold start: ignored (no verifier)"),
                 Some((Err(LinkError::AuthCode), url)) => eprintln!("deep link ignorado (AuthCode): {}", deeplink::for_log(url)),
@@ -201,27 +170,6 @@ fn init_script() -> String {
 /// inline do `<head>` (site e tela Instalação) já pinta o primeiro quadro no tema certo, então esta
 /// cor só aparece num instante antes disso.
 const WINDOW_BG: tauri::window::Color = tauri::window::Color(10, 15, 14, 255);
-
-fn create_startup_window(app: &AppHandle) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, "startup", WebviewUrl::App("startup.html".into()))
-        .title(BRAND_NAME)
-        .inner_size(420.0, 180.0)
-        .center()
-        .resizable(false)
-        .closable(false)
-        .background_color(WINDOW_BG)
-        .build()?;
-    Ok(())
-}
-
-async fn check_startup_update(app: &AppHandle) -> tauri_plugin_updater::Result<()> {
-    use tauri_plugin_updater::UpdaterExt;
-    let updater = app.updater_builder().timeout(std::time::Duration::from_secs(15)).build()?;
-    if let Some(update) = updater.check().await? {
-        update.download_and_install(|_, _| {}, || {}).await?;
-    }
-    Ok(())
-}
 
 fn check_engine_on_start(app: AppHandle, engine: Arc<ModlockCli>) {
     std::thread::spawn(move || {
