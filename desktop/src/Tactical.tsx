@@ -111,8 +111,10 @@ function MapView({
         viewBox={`${origin(cx)} ${origin(cy)} ${span} ${span}`}
       >
         <Terrain scene={scene} detail={detail} />
-        <MapReferences key={getLocale()} scene={scene} />
-        {rows && <Units key={getLocale()} rows={rows} />}
+        <g key={getLocale()}>
+          <MapReferences scene={scene} />
+          {rows && <Units rows={rows} />}
+        </g>
         {scene.sites.map((s) => (
           <Structure key={s.id} site={s} tick={tick} />
         ))}
