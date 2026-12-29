@@ -83,7 +83,7 @@ jobs:
         shell: pwsh
         run: |
           # Remove this patch when the pinned reader includes Steam account matching.
-          git -C .deadlock-replay apply ../desktop/scripts/reader-account.patch
+          git -C .deadlock-replay apply --ignore-whitespace ../desktop/scripts/reader-account.patch
           if ($LASTEXITCODE -ne 0) { throw 'Falha ao aplicar a identificação de conta no leitor.' }
           ./.deadlock-replay/build-windows.ps1
           if ($LASTEXITCODE -ne 0) { throw 'O build do leitor de replays falhou.' }
