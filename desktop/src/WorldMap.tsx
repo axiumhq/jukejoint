@@ -45,6 +45,7 @@ export function MapLegend() {
         ))}
         <span>○ {msg.shop}</span>
       </div>
+      <p>{msg.globalView}</p>
       <p>● {msg.units} · + {msg.bonus} · M Mid Boss · U {msg.urn} · R Rejuvenator</p>
       <p>{msg.eventKey} · {msg.transactions}. {msg.red}</p>
     </details>

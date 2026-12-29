@@ -83,6 +83,9 @@ export function parseFrames(text: string, game: Replay) {
     life: [],
     scores: [],
   }));
+  let activeAccount = 0;
+  const localPlayers = new Set<number>();
+  let recordedAccount = 0;
   const world = new Map<number, Marker[]>();
   const sites = new Map<number, Landmark>();
   const routes = new Map<number, Landmark[]>();
@@ -118,7 +121,14 @@ export function parseFrames(text: string, game: Replay) {
       a > game.ticks
     )
       throw invalid;
-    if (kind === 'pause') {
+    if (kind === 'activeAccount') {
+      activeAccount = b > 0 && b <= 0xffffffff ? b : 0;
+    } else if (kind === 'localPlayer') {
+      if (tracks[b - 1] && Number.isInteger(c) && c > 0 && c <= 0xffffffff) {
+        localPlayers.add(b);
+        recordedAccount = c;
+      }
+    } else if (kind === 'pause') {
       if (b <= a || b > game.ticks || a < (pauses.at(-1)?.[1] ?? 0)) throw invalid;
       pauses.push([a, b]);
     } else if (kind === 'name') {
@@ -191,7 +201,7 @@ export function parseFrames(text: string, game: Replay) {
       } else locations.push(pt);
     } else if (kind === 'kill') {
       const slots = [b, ...(Array.isArray(x) ? x : [0])];
-      if (!Number.isSafeInteger(y) || c < 0 || !(c <= tracks.length) || slots.some((s) => !tracks[s - 1]))
+      if (!Number.isSafeInteger(y) || !Number.isInteger(c) || c < 0 || c > tracks.length || slots.some((s) => !tracks[s - 1]))
         throw invalid;
       kills.set(a + ':' + b, { killer: c, helpers: x, ability: y });
     } else if (kind === 'score') {
@@ -249,6 +259,9 @@ export function parseFrames(text: string, game: Replay) {
   }
   return {
     tracks,
+    activeAccount,
+    localSlot: activeAccount && recordedAccount === activeAccount && localPlayers.size === 1
+      ? [...localPlayers][0]! : null,
     events,
     transfers,
     world,
@@ -274,6 +287,14 @@ export function indexAt(rows: { tick: number }[], tick: number) {
   return lo - 1;
 }
 
+// Explicitly selected events can share their tick with another death or objective.
+export function adjacentEvents(events: Moment[], tick: number, selected?: Moment) {
+  const cursor = selected?.tick === tick ? events.indexOf(selected) : -1;
+  const before = cursor >= 0 ? cursor - 1 : indexAt(events, Math.ceil(tick) - 1);
+  const after = cursor >= 0 ? cursor + 1 : indexAt(events, tick) + 1;
+  return { previous: events[before], next: events[after] };
+}
+
 export function position(track: Track, tick: number) {
   const i = indexAt(track.samples, tick);
   const a = track.samples[i],
@@ -283,7 +304,9 @@ export function position(track: Track, tick: number) {
   const alive = state?.alive ?? true;
   // Don't animate across missing samples, a respawn or a teleport.
   const smooth =
-    b && alive && b.tick - a.tick === 16 && a.entity === b.entity && Math.hypot(b.x - a.x, b.y - a.y) < 1100;
+    b && alive && b.tick - a.tick === 16 && a.entity === b.entity &&
+    indexAt(track.life, a.tick) === indexAt(track.life, b.tick) &&
+    Math.hypot(b.x - a.x, b.y - a.y) < 1100;
   const f = smooth ? (tick - a.tick) / 16 : 0;
   return { x: a.x + ((b?.x ?? a.x) - a.x) * f, y: a.y + ((b?.y ?? a.y) - a.y) * f, alive };
 }

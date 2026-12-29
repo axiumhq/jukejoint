@@ -60,7 +60,8 @@ describe('catálogo em inglês', () => {
     expect(replayError('frames')).toContain('Dados de reprodução');
     setLocale('en');
     expect(replayError('frames')).toContain('Invalid replay data');
-    expect(replayError('unexpected')).toBe('unexpected');
+    expect(replayError('unexpected')).toContain('Reopen the library');
+    expect(replayError('unmapped')).toBe(replayError('unexpected'));
   });
 
   it('o catálogo principal não tem português', () => {

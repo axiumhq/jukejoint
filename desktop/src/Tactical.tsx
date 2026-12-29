@@ -1,4 +1,4 @@
-import { savedMe } from './me';
+import { rememberMe, savedMe } from './me';
 import { Icon } from '../../web/src/components/Icon';
 import { getLocale } from '../../web/src/i18n/locale';
 import { MapDrawing } from './MapDrawing';
@@ -7,10 +7,11 @@ import { MapLegend, Structure, Units, Midtown, xy, color, side, place } from './
 import { type CSSProperties, type RefObject, memo, useRef, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { MatchPanel, MapReferences, RosterEntry, imageFor, itemName } from './MatchPanel';
+import { matchEnd } from './review';
 import { PostMatch } from './PostMatch';
 import { heroes } from './heroes';
 import {
-  indexAt,
+  adjacentEvents,
   clock,
   matchTick,
   shift,
@@ -271,9 +272,12 @@ function Player({
   onSelect: (slot: number) => void;
   place: RefObject<Place | undefined>;
 }) {
+  const end = useMemo(() => matchEnd(scene)?.tick ?? game.ticks, [scene, game.ticks]);
+  const duration = matchTick(scene.pauses, end);
   const [tick, seek] = useState(
-    left.current?.tick ?? Math.min(game.ticks, Math.max(16, reviewStart(game.deaths[0] ?? 0, game.hz, scene.pauses))),
+    left.current?.tick ?? Math.min(end, Math.max(16, reviewStart(game.deaths[0] ?? 0, game.hz, scene.pauses))),
   );
+  const elapsedTicks = matchTick(scene.pauses, tick);
   const [playing, play] = useState(!!left.current?.moment);
   const [drawing, draw] = useState(false);
   const [speed, rate] = useState(1);
@@ -286,27 +290,27 @@ function Player({
   }, [left, tick, focus]);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+      const target = event.target;
+      const slider = target instanceof HTMLInputElement && target.type === 'range';
+      if (target instanceof HTMLElement && (
+        target.isContentEditable || target.closest('dialog, select, textarea') ||
+        (target instanceof HTMLInputElement && !slider)
+      )) return;
       if (event.key === 'Escape') {
         if (drawing) draw(false);
         else setFocus(0);
         return;
       }
-      if (
-        event.altKey ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLSelectElement
-      )
-        return;
-      if (event.code === 'KeyK' || (event.code === 'Space' && !(event.target instanceof HTMLButtonElement))) {
+      const nativeSpace = target instanceof Element && target.closest('button, summary, a, input');
+      if (event.code === 'KeyK' || (event.code === 'Space' && !nativeSpace)) {
         event.preventDefault();
         if (!event.repeat) toggle();
       }
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      if (!slider && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
         event.preventDefault();
         const dt = (event.key === 'ArrowLeft' ? -1 : 1) * game.hz * 10;
-        seek((t) => shift(scene.pauses, t, dt, game.ticks));
+        seek((t) => shift(scene.pauses, t, dt, end));
       }
       if (event.code === 'KeyJ') step(-10);
       if (event.code === 'KeyL') step(10);
@@ -316,7 +320,7 @@ function Player({
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [game, scene, drawing]);
+  }, [game, scene, drawing, end]);
   const name = (slot: number) => {
     const player = scene.tracks[slot - 1]?.name;
     if (names && player) return player;
@@ -327,6 +331,7 @@ function Player({
     onSelect(slot);
     setFocus((f) => (f === slot ? 0 : slot));
   };
+  const subject = (e: Moment) => filter === 'kills' && e.kill?.killer ? e.kill.killer : e.slot;
   const title = (e: Moment) =>
     e.urn
       ? (e.urn === 'carry' ? msg.carry : msg.delivery) + ' · ' + name(e.slot)
@@ -334,35 +339,39 @@ function Player({
         ? name(e.slot) + ' · ' + itemName(e.trade.id)
         : e.site
           ? place()[e.site.kind] + ' · ' + side(e.site.team)
-          : name(e.slot);
-  const events = useMemo(() => {
+          : filter === 'kills' && e.kill?.killer
+            ? msg.eliminated(name(e.kill.killer), name(e.slot))
+            : name(e.slot);
+  const filtered = useMemo(() => {
+    if (filter === 'kills') return scene.events.filter((e) => e.kill?.killer);
     if (filter === 'urn') return scene.urns;
     if (filter === 'trades') return scene.transfers.filter((e) => !focus || e.slot === focus);
     return scene.events.filter(
       (e) => filter === 'all' || (filter === 'sites' ? !!e.site : filter === 'deaths' ? !e.site : e.slot === focus),
     );
   }, [scene, filter, focus]);
+  const events = useMemo(() => filtered.filter((e) => e.tick <= end), [filtered, end]);
   const enriched = scene.tracks.some((t) => t.vitals.length > 0);
   const time = (n: number) => clock(matchTick(scene.pauses, n) / game.hz);
-  const step = (seconds: number) => seek((t) => shift(scene.pauses, t, seconds * game.hz, game.ticks));
-  const jump = (n: number) => seek(Math.max(0, Math.min(game.ticks, n)));
+  const step = (seconds: number) => seek((t) => shift(scene.pauses, t, seconds * game.hz, end));
+  const jump = (n: number) => seek(Math.max(0, Math.min(end, n)));
   const toggle = () => {
     draw(false);
-    seek((t) => (t >= game.ticks ? 0 : t));
+    seek((t) => (t >= end ? 0 : t));
     play((p) => !p);
   };
   function reviewMoment(e: Moment) {
     draw(false);
     mark(e);
-    if (e.slot && !e.site) onSelect(e.slot);
+    const slot = subject(e);
+    if (slot && !e.site) onSelect(slot);
+    setFocus(slot);
     if (e.trade) {
-      setFocus(e.slot);
       seek(e.tick);
       play(false);
       return;
     }
     seek(reviewStart(e.tick, game.hz, scene.pauses));
-    setFocus(e.slot);
     play(true);
   }
   useEffect(() => {
@@ -373,23 +382,21 @@ function Player({
       const elapsed = Math.max(0, now - last);
       if (elapsed > 0) {
         last = now;
-        seek((t) => shift(scene.pauses, t, (elapsed * game.hz * speed) / 1000, game.ticks));
+        seek((t) => shift(scene.pauses, t, (elapsed * game.hz * speed) / 1000, end));
       }
       frame = requestAnimationFrame(advance);
     }
     frame = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(frame);
-  }, [playing, speed, game, scene]);
+  }, [playing, speed, game, scene, end]);
   useEffect(() => {
-    if (tick >= game.ticks) play(false);
-  }, [tick, game.ticks]);
+    if (tick >= end) play(false);
+  }, [tick, end]);
   useEffect(() => {
     if (!focus && filter === 'player') setFilter('all');
   }, [focus, filter]);
   const locale = getLocale();
-  const eventIndex = indexAt(events, tick);
-  const previous = events[indexAt(events, Math.ceil(tick) - 1)];
-  const next = events[eventIndex + 1];
+  const { previous, next } = adjacentEvents(events, tick, review);
   function seekEvent(event: Moment) {
     mark(event);
     play(false);
@@ -400,13 +407,13 @@ function Player({
       events.map((e, i) => (
         <button key={i} aria-pressed={review === e} onClick={() => reviewMoment(e)}>
           <time>{time(e.tick)}</time>
-          <b style={{ color: color(e.site?.team ?? scene.tracks[e.slot - 1]?.team ?? 0) }}>
+          <b style={{ color: color(e.site?.team ?? scene.tracks[subject(e) - 1]?.team ?? 0) }}>
             {e.urn ? 'U' : e.trade ? (e.trade.removed ? '−' : '+') : e.site ? '◆' : '×'}
           </b>
           {e.trade && focus ? itemName(e.trade.id) : title(e)}
         </button>
       )),
-    [events, names, scene, game, focus, review, locale],
+    [events, names, scene, game, focus, review, locale, filter],
   );
   const marks = useMemo(
     () =>
@@ -415,8 +422,8 @@ function Player({
           key={i}
           style={
             {
-              left: (100 * e.tick) / game.ticks + '%',
-              '--mark': color(e.site?.team ?? scene.tracks[e.slot - 1]?.team ?? 0),
+              left: (100 * matchTick(scene.pauses, e.tick)) / Math.max(1, duration) + '%',
+              '--mark': color(e.site?.team ?? scene.tracks[subject(e) - 1]?.team ?? 0),
             } as CSSProperties
           }
           className={e.site || e.urn ? 'objective' : e.trade ? 'trade' : ''}
@@ -425,7 +432,7 @@ function Player({
           onClick={() => reviewMoment(e)}
         />
       )),
-    [events, names, scene, game, focus, review, locale],
+    [events, names, scene, game, focus, review, locale, filter],
   );
   return (
     <>
@@ -433,6 +440,16 @@ function Player({
       <div className="player">
         <div className="review-tools">
           <MapLegend />
+          <details className="map-key">
+            <summary>{msg.shortcuts}</summary>
+            <div>
+              <span><kbd>K</kbd> {msg.play} / {msg.pause}</span>
+              <span><kbd>J</kbd> {msg.rewind}</span>
+              <span><kbd>L</kbd> {msg.forward}</span>
+              <span><kbd>[</kbd> <kbd>]</kbd> {msg.speed}</span>
+              <span><kbd>Esc</kbd> {msg.exitMode}</span>
+            </div>
+          </details>
           <button
             aria-pressed={drawing}
             onClick={() => {
@@ -495,7 +512,7 @@ function Player({
             {game.build !== 10932 && <small>{msg.mapVersion}</small>}
           </section>
           <aside className="moments">
-            {enriched && <MatchPanel scene={scene} focus={focus} tick={tick} ticks={game.ticks} jump={jump} />}
+            {enriched && <MatchPanel scene={scene} focus={focus} tick={tick} ticks={end} jump={jump} />}
             <select aria-label={msg.filter} value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="all">
                 {msg.events} ({scene.events.length})
@@ -503,6 +520,9 @@ function Player({
               <option value="deaths">
                 {msg.deaths} ({game.deaths.length})
               </option>
+              {scene.events.some((e) => e.kill?.killer) && (
+                <option value="kills">{msg.kills}</option>
+              )}
               {enriched && (
                 <option value="trades">
                   {msg.items}
@@ -528,18 +548,21 @@ function Player({
         <div className="transport">
           <div className="timeline">
             {marks}
-            <i style={{ left: (100 * tick) / game.ticks + '%' }} />
+            <i style={{ left: (100 * elapsedTicks) / Math.max(1, duration) + '%' }} />
           </div>
           <input
             type="range"
             aria-label={msg.time}
             min={0}
-            max={game.ticks}
+            max={duration}
             step={1}
-            value={Math.round(tick)}
+            value={Math.round(elapsedTicks)}
             aria-valuetext={time(tick)}
             onPointerDown={() => play(false)}
-            onChange={(e) => jump(+e.target.value)}
+            onChange={(e) => {
+              play(false);
+              jump(shift(scene.pauses, 0, +e.target.value, end));
+            }}
           />
           <div className="controls">
             <button
@@ -555,6 +578,7 @@ function Player({
               10 s
             </button>
             <button
+              autoFocus={!!review}
               className="primary"
               title={(playing ? msg.pause : msg.play) + ' (K / ' + msg.space + ')'}
               onClick={toggle}
@@ -574,7 +598,7 @@ function Player({
               <Icon name="next" />
             </button>
             <strong>
-              {time(tick)} / {time(game.ticks)}
+              {time(tick)} / {time(end)}
             </strong>
             <span>
               {review && Math.abs(matchTick(scene.pauses, review.tick) - matchTick(scene.pauses, tick)) < 9 * game.hz
@@ -600,6 +624,7 @@ function Player({
 }
 
 export function Tactical({
+  account,
   game,
   measured,
   view,
@@ -608,11 +633,12 @@ export function Tactical({
   game: Replay;
   measured: boolean;
   view: View;
+  account: number;
   setView: (view: View) => void;
 }) {
   const [lines, setLines] = useState<string[]>([]);
   const left = useRef<Place>(undefined);
-  const [stored, setStored] = useState(savedMe);
+  const [stored, setStored] = useState<number | null>(null);
   const [postSelected, setPostSelected] = useState<number>();
   const [postWanted, setPostWanted] = useState<boolean>();
   const [scene, setScene] = useState<Scene>();
@@ -623,9 +649,13 @@ export function Tactical({
   }, [game.match]);
   useEffect(() => {
     let active = true;
-    invoke<ArrayBuffer>('replay_frames', { id: game.match })
+    invoke<ArrayBuffer>('replay_frames', { account, id: game.match })
       .then((bytes) => {
-        if (active) setScene(parseFrames(new TextDecoder().decode(bytes), game));
+        if (active) {
+          const parsed = parseFrames(new TextDecoder().decode(bytes), game);
+          setStored(savedMe(game.match, parsed.activeAccount));
+          setScene(parsed);
+        }
       })
       .catch((e) => {
         if (active) fail(e instanceof Error ? 'frames' : String(e));
@@ -633,11 +663,11 @@ export function Tactical({
     return () => {
       active = false;
     };
-  }, [game]);
-  if (!scene) return <p role="status">{error ? replayError(error) : msg.loading}</p>;
+  }, [game, account]);
+  if (!scene) return <p role={error ? 'alert' : 'status'}>{error ? replayError(error) : msg.loading}</p>;
 
-  const mine = scene.tracks.filter((t) => t.name && t.name === stored);
-  const selected = postSelected ?? (mine.length === 1 ? mine[0]!.slot : 1);
+  const mine = stored ?? scene.localSlot;
+  const selected = postSelected ?? mine ?? 1;
   function select(slot: number) {
     if (selected !== slot) setPostWanted(undefined);
     setPostSelected(slot);
@@ -645,7 +675,7 @@ export function Tactical({
   if (view === 'replay')
     return (
       <Player
-        initialFocus={postSelected ?? 0}
+        initialFocus={postSelected ?? mine ?? 0}
         onSelect={select}
         scene={scene}
         game={game}
@@ -662,8 +692,11 @@ export function Tactical({
       view={view}
       analyze={() => setView('analysis')}
       selected={selected}
-      me={stored}
-      setMe={setStored}
+      me={mine}
+      setMe={(slot) => {
+        rememberMe(game.match, scene.activeAccount, slot);
+        setStored(slot);
+      }}
       onSelect={(slot) => {
         select(slot);
         if (left.current) left.current.focus = slot;
