@@ -1,9 +1,11 @@
-diff --git a/World.java b/World.java
+diff --git i/World.java w/World.java
 index b91d014..76323e1 100644
---- a/World.java
-+++ b/World.java
-@@ -25,3 +25,16 @@ public final class World {
-
+--- i/World.java
++++ w/World.java
+@@ -23,7 +23,20 @@ public final class World {
+         midSpawned = true;
+     }
+ 
 +    private final Set<Integer> matched = new HashSet<>();
 +    private final String localAccount = System.getenv("JJ_REPLAY_ACCOUNT");
 +
@@ -19,3 +21,5 @@ index b91d014..76323e1 100644
 +            }
 +        }
          if (named.contains(slot) || !controller.hasProperty("m_iszPlayerName")) return;
+         String name = controller.getProperty("m_iszPlayerName");
+         if (name == null || name.isBlank()) return;
