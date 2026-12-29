@@ -4,7 +4,6 @@ import { useMemo, useRef } from 'react';
 import { heroes } from './heroes';
 import { items } from './items';
 import { LineReport, Duels } from './LineReport';
-import { rememberMe } from './me';
 import type { View } from './Tactical';
 import { imageFor, itemName } from './MatchPanel';
 import { clock, inventoryAt, matchTick, type Moment, type Replay, type Scene } from './replay';
@@ -170,8 +169,8 @@ export function PostMatch({
   view: Exclude<View, 'replay'>;
   analyze: () => void;
   selected: number;
-  me: string | null;
-  setMe: (name: string | null) => void;
+  me: number | null;
+  setMe: (name: number | null) => void;
   onSelect: (slot: number) => void;
   wanted?: boolean;
   onWanted: (wanted: boolean | undefined) => void;
@@ -211,8 +210,9 @@ export function PostMatch({
     if (id) killers.set(id, (killers.get(id) ?? 0) + 1);
   }
   const [nemesis] = [...killers].sort((a, b) => b[1] - a[1]);
-  const duplicate = scene.tracks.some((t) => t !== track && t.name === track.name);
-  const isMe = !duplicate && !!track.name && track.name === me;
+  const isMe = track.slot === me;
+  const automatic = isMe && scene.localSlot === me;
+
   const inventory = view === 'board' ? inventoryAt(track, end?.tick ?? game.ticks) : [];
 
   return (
@@ -247,13 +247,13 @@ export function PostMatch({
       <div className="match-player">
         <div className="player-choice" style={{ color: color(track.team) }}>
           {imageFor('hero', track.hero) && <img src={imageFor('hero', track.hero)} alt="" />}
-          <select value={selected} aria-label={msg.players} onChange={(e) => onSelect(+e.target.value)}>
+          <select value={selected} title={name(selected)} aria-label={msg.players} onChange={(e) => onSelect(+e.target.value)}>
             {[2, 3].map((team) => (
               <optgroup key={team} label={side(team)}>
                 {scene.tracks
                   .filter((t) => t.team === team)
                   .map((t) => (
-                    <option key={t.slot} value={t.slot}>
+                    <option key={t.slot} value={t.slot} dir="auto">
                       {name(t.slot)}
                     </option>
                   ))}
@@ -261,16 +261,14 @@ export function PostMatch({
             ))}
           </select>
         </div>
-        {track.name && (
-          <button
-            disabled={duplicate}
-            aria-pressed={isMe}
-            title={duplicate ? msg.duplicate : msg.remember}
-            onClick={() => setMe(rememberMe(isMe ? null : track.name!))}
-          >
-            {isMe ? msg.selectedMe : msg.me}
-          </button>
-        )}
+        <button
+          disabled={automatic}
+          aria-pressed={isMe}
+          title={automatic ? msg.automaticMe : msg.remember}
+          onClick={() => setMe(isMe || scene.localSlot === track.slot ? null : track.slot)}
+        >
+          {isMe ? msg.selectedMe : msg.me}
+        </button>
         {view !== 'analysis' && (
           <button
             className="primary"
@@ -283,6 +281,7 @@ export function PostMatch({
           </button>
         )}
       </div>
+      {view === 'report' && !me && <p className="player-help">{msg.playerHelp}</p>}
       {view === 'report' && (
         <LineReport
           measured={measured}

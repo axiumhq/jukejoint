@@ -19,6 +19,7 @@ const NOT_FOUND: &str = "notFound";
 const IMPORTED: &str = "import-v1.json";
 const TRASH: &str = ".delete-";
 /// Unfinished import. It never becomes part of the library.
+const BACKUP: &str = ".previous-";
 const PARTIAL: &str = ".import-";
 /// Far beyond the reader's time limit, so an import under way in another window is never removed.
 const ABANDONED: Duration = Duration::from_secs(60 * 60);
@@ -73,6 +74,9 @@ pub struct Listing {
     broken: Vec<Broken>,
     bytes: u64,
     pending: bool,
+    account: u32,
+    legacy: bool,
+    recovered: usize,
 }
 
 fn open_regular(path: &Path) -> std::io::Result<File> {
@@ -124,9 +128,7 @@ fn read_summary(dir: &Path) -> Result<Summary> {
         || s.deaths.iter().any(|&t| t > s.ticks)
         || !s.deaths.is_sorted()
         || s.death_counts.iter().map(|&v| u64::from(v)).sum::<u64>() != s.deaths.len() as u64
-        || !dir
-            .join("frames.jsonl")
-            .metadata()
+        || !fs::symlink_metadata(dir.join("frames.jsonl"))
             .is_ok_and(|m| m.is_file() && m.len() > 0)
     {
         return Err(INVALID.into());
@@ -274,6 +276,8 @@ fn delete_copy(root: &Path, id: u64, expected: Option<&str>) -> Result<()> {
         return Err("badId".into());
     }
     let _guard = IMPORT.try_write().map_err(|_| BUSY)?;
+    let _lock = library_lock(root)?;
+    recover(root)?;
     remove_match(root, id, expected)
 }
 
@@ -286,6 +290,9 @@ fn remove_match(root: &Path, id: u64, expected: Option<&str>) -> Result<()> {
         }
     }
     sweep(root);
+    if root.join(format!("{BACKUP}{id}")).try_exists().map_err(|_| IO_ERROR)? {
+        return Err("locked".into());
+    }
     // Renaming first removes the whole match from the library or nothing at all.
     let trash = root.join(format!("{TRASH}{id}"));
     fs::rename(&dir, &trash).map_err(|_| "locked")?;
@@ -323,7 +330,31 @@ fn find_reader() -> Result<PathBuf> {
     Err("reader".into())
 }
 
-fn convert(source: &Path, out: &Path) -> Result<Summary> {
+#[cfg(windows)]
+fn active_account() -> Option<u32> {
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD,
+    };
+    let key: Vec<u16> = r"Software\Valve\Steam\ActiveProcess".encode_utf16().chain([0]).collect();
+    let value: Vec<u16> = "ActiveUser".encode_utf16().chain([0]).collect();
+    let mut account = 0u32;
+    let mut size = 4u32;
+    // SAFETY: both strings are NUL terminated and the buffer holds one DWORD.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), RRF_RT_REG_DWORD,
+            std::ptr::null_mut(), std::ptr::addr_of_mut!(account).cast(), &mut size,
+        )
+    };
+    (status == 0 && size == 4 && account != 0).then_some(account)
+}
+
+#[cfg(not(windows))]
+fn active_account() -> Option<u32> {
+    None
+}
+
+fn convert(source: &Path, out: &Path, account: u32) -> Result<Summary> {
     let mut input = File::open(source).map_err(|_| "open")?;
     let meta = input.metadata().map_err(|_| IO_ERROR)?;
     let mut magic = [0; 8];
@@ -340,6 +371,10 @@ fn convert(source: &Path, out: &Path) -> Result<Summary> {
     {
         use std::os::windows::process::CommandExt;
         java.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    java.env_remove("JJ_REPLAY_ACCOUNT");
+    if account != 0 {
+        java.env("JJ_REPLAY_ACCOUNT", account.to_string());
     }
     let mut child = java
         .args(["-XX:+UseSerialGC", "-Xmx384m", "-cp"])
@@ -373,48 +408,123 @@ fn same_recording(a: &Summary, b: &Summary) -> bool {
     (a.id, a.build, a.ticks, a.hz, &a.heroes) == (b.id, b.build, b.ticks, b.hz, &b.heroes)
 }
 
-/// Replace what the reader wrote again, which also repairs damaged files. Files that this reader
-/// did not write and the first import date stay as they are.
-fn refresh(new: &Path, saved: &Path) -> Result<()> {
-    for file in [
-        "summary.json",
-        "frames.jsonl",
-        "tactics.jsonl",
-        "state.jsonl",
-        "world-v1.jsonl",
-        "clock-v1.jsonl",
-        "score-v1.jsonl",
-    ] {
-        let extra = new.join(file);
-        if extra.is_file() {
-            fs::rename(extra, saved.join(file)).map_err(|_| IO_ERROR)?;
-        }
+// The process lock alone cannot protect a swap from a second desktop instance.
+fn library_lock(root: &Path) -> Result<File> {
+    let path = root.join(".library.lock");
+    if fs::symlink_metadata(&path).is_ok_and(|m| !m.is_file()) {
+        return Err("link".into());
     }
-    if read_imported(saved).is_none() {
-        fs::rename(new.join(IMPORTED), saved.join(IMPORTED)).map_err(|_| IO_ERROR)?;
+    let file = File::options().create(true).truncate(false).write(true).open(path)
+        .map_err(|_| IO_ERROR)?;
+    file.try_lock().map_err(|_| BUSY)?;
+    Ok(file)
+}
+
+// A crash between the two renames leaves the old copy here. After the second
+// rename the new directory is complete and the backup can be retired.
+fn recover(root: &Path) -> Result<()> {
+    for entry in fs::read_dir(root).map_err(|_| IO_ERROR)? {
+        let entry = entry.map_err(|_| IO_ERROR)?;
+        let name = entry.file_name();
+        let Some(suffix) = name.to_str().and_then(|n| n.strip_prefix(BACKUP)) else { continue };
+        let Some(id) = folder_id(suffix.as_ref()) else { continue };
+        if !entry.file_type().map_err(|_| IO_ERROR)?.is_dir() {
+            continue;
+        }
+        let backup = entry.path();
+        let saved = root.join(suffix);
+        match fs::symlink_metadata(&saved) {
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                if read_summary(&backup).is_ok_and(|s| s.id == id) {
+                    fs::rename(backup, saved).map_err(|_| "locked")?;
+                }
+            }
+            Ok(_) => {
+                if let (Ok(current), Ok(old)) = (read_match(root, id), read_summary(&backup)) {
+                    if same_recording(&current, &old) {
+                        retire(&backup);
+                    }
+                }
+            }
+            Err(_) => return Err(IO_ERROR.into()),
+        }
     }
     Ok(())
 }
 
-fn import(root: &Path, source: &Path) -> Result<Summary> {
+fn retire(backup: &Path) {
+    // Once marked as trash, a failed cleanup must never resurrect a deleted match.
+    let trash = backup.with_file_name(format!("{TRASH}{}", backup.file_name().unwrap().to_string_lossy()));
+    if fs::rename(backup, &trash).is_ok() {
+        let _ = fs::remove_dir_all(trash);
+    }
+}
+
+fn refresh(new: &Path, saved: &Path) -> Result<()> {
+    let old = read_summary(saved)?;
+    if !same_recording(&old, &read_summary(new)?) {
+        return Err("different".into());
+    }
+    // Preserve optional streams from earlier readers and the first import date.
+    // Finish all fallible writes before touching the visible directory.
+    for entry in fs::read_dir(saved).map_err(|_| IO_ERROR)? {
+        let entry = entry.map_err(|_| IO_ERROR)?;
+        let name = entry.file_name();
+        let dest = new.join(&name);
+        if name == IMPORTED {
+            if let Some(at) = read_imported(saved) {
+                let bytes = serde_json::to_vec(&Imported { at }).map_err(|_| IO_ERROR)?;
+                fs::write(dest, bytes).map_err(|_| IO_ERROR)?;
+            }
+        } else if !dest.try_exists().map_err(|_| IO_ERROR)? {
+            if !entry.file_type().map_err(|_| IO_ERROR)?.is_file() {
+                return Err("link".into());
+            }
+            fs::copy(entry.path(), dest).map_err(|_| IO_ERROR)?;
+        }
+    }
+    let backup = saved.with_file_name(format!("{BACKUP}{}", old.id));
+    if !matches!(fs::symlink_metadata(&backup), Err(e) if e.kind() == ErrorKind::NotFound) {
+        return Err("locked".into());
+    }
+    fs::rename(saved, &backup).map_err(|_| "locked")?;
+    if fs::rename(new, saved).is_err() {
+        fs::rename(&backup, saved).map_err(|_| "locked")?;
+        return Err(IO_ERROR.into());
+    }
+    retire(&backup);
+    Ok(())
+}
+
+fn import(root: &Path, source: &Path, account: u32) -> Result<Summary> {
     let _guard = IMPORT.try_write().map_err(|_| BUSY)?;
+    import_with(root, |tmp| convert(source, tmp, account))
+}
+
+fn import_with(root: &Path, reader: impl FnOnce(&Path) -> Result<Summary>) -> Result<Summary> {
     fs::create_dir_all(root).map_err(|_| IO_ERROR)?;
-    let tmp = root.join(format!("{PARTIAL}{}", std::process::id()));
-    // With the lock held, a folder with this process number was left by a program that closed.
-    let _ = fs::remove_dir_all(&tmp);
+    let _lock = library_lock(root)?;
+    recover(root)?;
+    sweep(root);
+    // A reader process can outlive its parent. Never reuse its output directory.
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "clock")?.as_nanos();
+    let tmp = root.join(format!("{PARTIAL}{}-{nonce}", std::process::id()));
     fs::create_dir(&tmp).map_err(|_| IO_ERROR)?;
-    let result = convert(source, &tmp).and_then(|s| {
+    let result = reader(&tmp).and_then(|s| {
+        for (file, limit) in STREAMS {
+            match fs::symlink_metadata(tmp.join(file)) {
+                Ok(m) if m.is_file() && m.len() <= limit => {}
+                Err(e) if file != "frames.jsonl" && e.kind() == ErrorKind::NotFound => {}
+                _ => return Err(INVALID.into()),
+            }
+        }
         write_imported(&tmp)?;
         let dest = root.join(s.id.to_string());
         if fs::symlink_metadata(&dest).is_ok() {
             let dest = managed_dir(root, s.id)?;
-            let saved = read_match(root, s.id).map_err(|_| DAMAGED)?;
-            let new = read_summary(&tmp)?;
-            if same_recording(&saved, &new) {
-                refresh(&tmp, &dest)?;
-                return Ok(new);
-            }
-            return Ok(saved);
+            read_match(root, s.id).map_err(|_| DAMAGED)?;
+            refresh(&tmp, &dest)?;
+            return Ok(s);
         }
         fs::rename(&tmp, dest).map_err(|_| IO_ERROR)?;
         Ok(s)
@@ -432,15 +542,126 @@ pub fn library(app: &tauri::App) -> tauri::Result<Library> {
     ))
 }
 
+fn check_account(account: u32) -> Result<()> {
+    if account == active_account().unwrap_or(0) {
+        Ok(())
+    } else {
+        Err("accountChanged".into())
+    }
+}
+
+fn profile(base: &Path, account: u32) -> Result<PathBuf> {
+    let name = if account == 0 { "local".into() } else { format!("steam-{account}") };
+    let root = base.join(name);
+    for dir in [base, root.as_path()] {
+        match fs::symlink_metadata(dir) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err("link".into()),
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(_) => return Err(IO_ERROR.into()),
+        }
+    }
+    Ok(root)
+}
+
+// Only the reader's unique local match can identify the original importer.
+// Names, current login alone and match IDs are insufficient.
+fn legacy_owner(dir: &Path) -> Option<u32> {
+    use std::io::{BufRead, BufReader};
+    let file = open_regular(&dir.join("world-v1.jsonl")).ok()?;
+    if file.metadata().ok()?.len() > 128 << 20 {
+        return None;
+    }
+    let mut owner = None;
+    for line in BufReader::new(file).lines() {
+        let line = line.ok()?;
+        if line.starts_with("[\"localPlayer\"") {
+            let (_, tick, slot, account): (String, u32, u32, u32) = serde_json::from_str(&line).ok()?;
+            if owner.is_some() || tick != 0 || !(1..=12).contains(&slot) || account == 0 {
+                return None;
+            }
+            owner = Some(account);
+        }
+    }
+    owner
+}
+
+fn legacy_matches(base: &Path) -> Result<Vec<u64>> {
+    let entries = match fs::read_dir(base) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]),
+        other => other.map_err(|_| IO_ERROR)?,
+    };
+    let mut ids = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|_| IO_ERROR)?;
+        if let Some(id) = folder_id(&entry.file_name()) {
+            if entry.file_type().map_err(|_| IO_ERROR)?.is_dir() {
+                ids.push(id);
+            }
+        }
+    }
+    Ok(ids)
+}
+
+fn migrate(base: &Path, account: u32) -> Result<usize> {
+    if account == 0 {
+        return Ok(0);
+    }
+    let mut recovered = 0;
+    let root = profile(base, account)?;
+    for id in legacy_matches(base)? {
+        let dest = root.join(id.to_string());
+        if !matches!(fs::symlink_metadata(&dest), Err(e) if e.kind() == ErrorKind::NotFound) {
+            continue;
+        }
+        let dir = managed_dir(base, id)?;
+        if read_match(base, id).is_ok() && legacy_owner(&dir) == Some(account) {
+            fs::create_dir_all(&root).map_err(|_| IO_ERROR)?;
+            fs::rename(dir, dest).map_err(|_| IO_ERROR)?;
+            recovered += 1;
+        }
+    }
+    Ok(recovered)
+}
+
 #[tauri::command]
-pub async fn replay_library(state: tauri::State<'_, Library>) -> Result<Listing> {
-    let root = state.0.clone();
+pub async fn replay_library(
+    state: tauri::State<'_, Library>,
+    probe: Option<bool>,
+    restore: Option<u32>,
+) -> Result<Listing> {
+    let account = active_account().unwrap_or(0);
+    if probe == Some(true) {
+        return Ok(Listing { account, ..Listing::default() });
+    }
+    let base = state.0.clone();
+    let root = profile(&base, account)?;
     let pending = state.1.lock().unwrap().is_some();
     tauri::async_runtime::spawn_blocking(move || {
+        let recovered = if let Some(expected) = restore {
+            let _guard = IMPORT.try_write().map_err(|_| BUSY)?;
+            check_account(expected)?;
+            if expected != account {
+                return Err("accountChanged".into());
+            }
+            fs::create_dir_all(&root).map_err(|_| IO_ERROR)?;
+            let _lock = library_lock(&root)?;
+            recover(&root)?;
+            migrate(&base, account)?
+        } else {
+            0
+        };
         if let Ok(_guard) = IMPORT.try_write() {
-            sweep(&root);
+            if root.is_dir() {
+                let _lock = library_lock(&root)?;
+                recover(&root)?;
+                sweep(&root);
+            }
         }
-        list(&root).map(|l| Listing { pending, ..l })
+        let legacy = !legacy_matches(&base)?.is_empty();
+        let rows = list(&root)?;
+        check_account(account)?;
+        Ok(Listing { pending, account, legacy, recovered, ..rows })
     })
     .await
     .map_err(|_| IO_ERROR)?
@@ -451,8 +672,10 @@ pub async fn replay_delete(
     state: tauri::State<'_, Library>,
     id: u64,
     stamp: String,
+    account: u32,
 ) -> Result<()> {
-    let root = state.0.clone();
+    check_account(account)?;
+    let root = profile(&state.0, account)?;
     tauri::async_runtime::spawn_blocking(move || delete_copy(&root, id, Some(&stamp)))
         .await
         .map_err(|_| IO_ERROR)?
@@ -512,6 +735,7 @@ fn pick(owner: isize) -> Result<Option<PathBuf>> {
 
 #[tauri::command]
 pub async fn replay_import(
+    account: u32,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Library>,
 ) -> Result<Option<Summary>> {
@@ -522,7 +746,8 @@ pub async fn replay_import(
         let _ = window;
         0
     };
-    let root = state.0.clone();
+    check_account(account)?;
+    let root = profile(&state.0, account)?;
     let path = state.1.lock().unwrap().take();
     tauri::async_runtime::spawn_blocking(move || {
         let source = match path {
@@ -532,25 +757,30 @@ pub async fn replay_import(
                 None => return Ok(None),
             },
         };
-        import(&root, &source).map(Some)
+        check_account(account)?;
+        let result = import(&root, &source, account)?;
+        check_account(account)?;
+        Ok(Some(result))
     })
     .await
     .map_err(|_| IO_ERROR)?
 }
+
+const STREAMS: [(&str, u64); 6] = [
+    ("frames.jsonl", 64 << 20),
+    ("tactics.jsonl", 4 << 20),
+    ("state.jsonl", 64 << 20),
+    ("world-v1.jsonl", 128 << 20),
+    ("clock-v1.jsonl", 1 << 20),
+    ("score-v1.jsonl", 4 << 20),
+];
 
 fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
     let _guard = IMPORT.read().map_err(|_| IO_ERROR)?;
     let path = managed_dir(dir, id)?;
     read_match(dir, id)?;
     let mut bytes = Vec::new();
-    for (file, limit) in [
-        ("frames.jsonl", 64 << 20),
-        ("tactics.jsonl", 4 << 20),
-        ("state.jsonl", 64 << 20),
-        ("world-v1.jsonl", 128 << 20),
-        ("clock-v1.jsonl", 1 << 20),
-        ("score-v1.jsonl", 4 << 20),
-    ] {
+    for (file, limit) in STREAMS {
         let source = path.join(file);
         if file != "frames.jsonl" && fs::symlink_metadata(&source).is_err() {
             continue;
@@ -569,10 +799,14 @@ fn load_frames(dir: &Path, id: u64) -> Result<Vec<u8>> {
 }
 
 #[tauri::command]
-pub async fn replay_frames(state: tauri::State<'_, Library>, id: u64) -> Result<tauri::ipc::Response> {
-    let root = state.0.clone();
+pub async fn replay_frames(state: tauri::State<'_, Library>, id: u64, account: u32) -> Result<tauri::ipc::Response> {
+    check_account(account)?;
+    let root = profile(&state.0, account)?;
     tauri::async_runtime::spawn_blocking(move || {
-        load_frames(&root, id).map(tauri::ipc::Response::new)
+        let mut bytes = load_frames(&root, id)?;
+        check_account(account)?;
+        bytes.extend_from_slice(format!("[\"activeAccount\",0,{account}]\n").as_bytes());
+        Ok(tauri::ipc::Response::new(bytes))
     })
     .await
     .map_err(|_| IO_ERROR)?
@@ -610,7 +844,7 @@ mod tests {
     #[test]
     fn rejects_missing_or_malformed_data() {
         assert!(read_summary(Path::new("does-not-exist")).is_err());
-        assert!(convert(Path::new("Cargo.toml"), Path::new(".")).is_err());
+        assert!(convert(Path::new("Cargo.toml"), Path::new("."), 0).is_err());
     }
 
     struct Temp(PathBuf);
@@ -674,6 +908,52 @@ mod tests {
             .status()
             .unwrap();
         assert!(done.success());
+    }
+
+    #[test]
+    fn identical_match_ids_are_independent_across_profiles() {
+        let lib = Temp::new("profiles");
+        for account in [0, 1, 2] {
+            let root = profile(&lib.0, account).unwrap();
+            fs::create_dir(&root).unwrap();
+            lib.add(&format!("{}/77", root.file_name().unwrap().to_str().unwrap()), 77);
+        }
+        let first = profile(&lib.0, 1).unwrap();
+        remove_match(&first, 77, None).unwrap();
+        assert!(list(&first).unwrap().matches.is_empty());
+        for account in [0, 2] {
+            assert!(read_match(&profile(&lib.0, account).unwrap(), 77).is_ok());
+        }
+    }
+
+    #[test]
+    fn migration_is_scoped_and_preserves_unknown_matches() {
+        let lib = Temp::new("migration");
+        for (id, owner) in [(11, 1), (12, 2), (13, 0), (14, 1)] {
+            let dir = lib.add(&id.to_string(), id);
+            let mut row = format!("[\"localPlayer\",0,1,{owner}]\n");
+            if id == 14 {
+                row.push_str("[\"localPlayer\",0,2,1]\n");
+            }
+            fs::write(dir.join("world-v1.jsonl"), row).unwrap();
+            fs::write(dir.join(IMPORTED), r#"{"importedAt":42}"#).unwrap();
+        }
+        lib.add("15", 15);
+        migrate(&lib.0, 0).unwrap();
+        assert_eq!(legacy_matches(&lib.0).unwrap().len(), 5);
+        assert_eq!(migrate(&lib.0, 1).unwrap(), 1);
+        assert_eq!(migrate(&lib.0, 1).unwrap(), 0);
+        let first = profile(&lib.0, 1).unwrap();
+        let second = profile(&lib.0, 2).unwrap();
+        assert_eq!(list(&first).unwrap().matches[0].imported_at, Some(42));
+        assert!(read_match(&second, 11).is_err());
+        assert!(list(&profile(&lib.0, 0).unwrap()).unwrap().matches.is_empty());
+        assert_eq!(legacy_matches(&lib.0).unwrap().len(), 4);
+        fs::create_dir_all(second.join("12")).unwrap();
+        migrate(&lib.0, 2).unwrap();
+        assert!(read_match(&lib.0, 12).is_ok());
+        assert!(read_match(&second, 12).is_err());
+        assert!(read_match(&first, 11).is_ok());
     }
 
     #[test]
@@ -795,6 +1075,61 @@ mod tests {
     }
 
     #[test]
+    fn failed_reader_never_publishes_partial_output() {
+        let lib = Temp::new("reader-write");
+        let saved = lib.add("7", 7);
+        let result = import_with(&lib.0, |tmp| {
+            fs::write(tmp.join("frames.jsonl"), "partial").unwrap();
+            Err(reader_error(Some(13)).into())
+        });
+        assert_eq!(result.err().as_deref(), Some("write"));
+        assert_eq!(lib.names(), [".library.lock", "7"]);
+        assert_eq!(fs::read_to_string(saved.join("frames.jsonl")).unwrap(), "[]\n");
+    }
+
+    #[test]
+    fn interrupted_replacement_restores_or_keeps_one_complete_copy() {
+        let lib = Temp::new("swap");
+        let old = lib.add(".previous-7", 7);
+        fs::write(old.join("frames.jsonl"), "before").unwrap();
+        let new = lib.add(".import-42", 7);
+        fs::write(new.join("frames.jsonl"), "after").unwrap();
+        recover(&lib.0).unwrap();
+        let saved = lib.0.join("7");
+        assert_eq!(fs::read_to_string(saved.join("frames.jsonl")).unwrap(), "before");
+        fs::rename(&saved, &old).unwrap();
+        fs::rename(new, &saved).unwrap();
+        recover(&lib.0).unwrap();
+        recover(&lib.0).unwrap();
+        assert_eq!(lib.names(), ["7"]);
+        assert_eq!(fs::read_to_string(saved.join("frames.jsonl")).unwrap(), "after");
+    }
+
+    #[test]
+    fn staging_failure_and_conflicts_leave_the_original_untouched() {
+        let lib = Temp::new("conflict");
+        let saved = lib.add("7", 7);
+        let new = lib.add("new", 7);
+        let other = lib.add("other", 8);
+        fs::write(saved.join("frames.jsonl"), "original").unwrap();
+        assert_eq!(refresh(&other, &saved).unwrap_err(), "different");
+        write_imported(&saved).unwrap();
+        fs::create_dir(new.join(IMPORTED)).unwrap();
+        assert_eq!(refresh(&new, &saved).unwrap_err(), IO_ERROR);
+        assert_eq!(fs::read_to_string(saved.join("frames.jsonl")).unwrap(), "original");
+        assert!(!lib.0.join(".previous-7").exists());
+    }
+
+    #[test]
+    fn competing_writers_cannot_replace_the_same_copy() {
+        let lib = Temp::new("writers");
+        let lock = library_lock(&lib.0).unwrap();
+        assert_eq!(library_lock(&lib.0).unwrap_err(), BUSY);
+        drop(lock);
+        assert!(library_lock(&lib.0).is_ok());
+    }
+
+    #[test]
     fn importing_again_repairs_files_and_keeps_the_first_date() {
         let lib = Temp::new("repair");
         let saved = lib.add("7", 7);
@@ -856,7 +1191,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("jj-test-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let demo = PathBuf::from(std::env::var_os("JJ_TEST_DEMO").unwrap());
-        let first = import(&dir, &demo).unwrap();
+        let first = import(&dir, &demo, 0).unwrap();
         let saved = dir.join(first.id.to_string());
         for file in [
             "tactics.jsonl",
@@ -867,9 +1202,10 @@ mod tests {
         ] {
             fs::remove_file(saved.join(file)).unwrap();
         }
+        let first_date = read_imported(&saved).unwrap();
         let legacy = load_frames(&dir, first.id).unwrap();
         fs::write(saved.join("state.jsonl"), "old reader").unwrap();
-        let second = import(&dir, &demo).unwrap();
+        let second = import(&dir, &demo, 0).unwrap();
         assert!(saved.join("clock-v1.jsonl").is_file());
         assert_ne!(fs::read(saved.join("state.jsonl")).unwrap(), b"old reader");
         let upgraded = load_frames(&dir, first.id).unwrap();
@@ -880,7 +1216,8 @@ mod tests {
         assert!(lines.contains("[\"vital\",") && lines.contains("[\"life\","));
         assert!(load_frames(&dir, first.id + 1).is_err());
         assert_eq!(first.id, second.id);
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(read_imported(&saved), Some(first_date));
+        assert_eq!(legacy_matches(&dir).unwrap().len(), 1);
         let stored = read_summary(&dir.join(first.id.to_string())).unwrap();
         assert_eq!(stored.deaths, first.deaths);
         assert_eq!(stored.heroes, first.heroes);
@@ -888,12 +1225,12 @@ mod tests {
         let listed = list(&dir).unwrap();
         assert!(listed.matches[0].imported_at.is_some() && listed.matches[0].pauses.is_some());
         if let Some(path) = std::env::var_os("JJ_TEST_BAD_DEMO") {
-            assert!(import(&dir, Path::new(&path)).is_err());
-            assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+            assert!(import(&dir, Path::new(&path), 0).is_err());
+            assert_eq!(legacy_matches(&dir).unwrap().len(), 1);
         }
         let size = demo.metadata().unwrap().len();
         delete(&dir, first.id).unwrap();
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        assert_eq!(legacy_matches(&dir).unwrap().len(), 0);
         assert_eq!(demo.metadata().unwrap().len(), size);
         fs::remove_dir_all(dir).unwrap();
     }

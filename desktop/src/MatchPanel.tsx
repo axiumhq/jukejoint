@@ -4,7 +4,7 @@ import { memo, useMemo } from 'react';
 import { items } from './items';
 import { heroes } from './heroes';
 import { color } from './WorldMap';
-import { advantage, inventoryAt, vitalsAt, type Scene, type Track } from './replay';
+import { advantage, matchTick, shift, inventoryAt, vitalsAt, type Scene, type Track } from './replay';
 
 const files = import.meta.glob<string>('./replay-media/*.webp', {
   eager: true,
@@ -164,10 +164,17 @@ export function MatchPanel({
 }) {
   const track = scene.tracks[focus - 1];
   const current = advantage(scene.tracks, tick);
+  const duration = Math.max(1, matchTick(scene.pauses, ticks));
   const graph = useMemo(() => {
-    const peak = scene.economy.reduce((m, s) => Math.max(m, Math.abs(s.delta)), 1);
-    return scene.economy.map(({ tick, delta }) => [(tick / ticks) * 300, 40 - (36 * delta) / peak].join(',')).join(' ');
-  }, [scene, ticks]);
+    const samples = scene.economy.filter((s) => s.tick <= ticks);
+    const peak = samples.reduce((m, s) => Math.max(m, Math.abs(s.delta)), 1);
+    return samples.map(({ tick, delta }, i) => {
+      const elapsed = matchTick(scene.pauses, tick);
+      const previous = samples[i - 1];
+      const move = !previous || elapsed - matchTick(scene.pauses, previous.tick) > 5 * 64;
+      return (move ? 'M' : 'L') + (elapsed / duration) * 300 + ',' + (40 - (36 * delta) / peak);
+    }).join(' ');
+  }, [scene, ticks, duration]);
   if (track) return <Inventory track={track} tick={tick} />;
   return (
     <section className="economy">
@@ -186,7 +193,7 @@ export function MatchPanel({
         aria-label={msg.gap}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
-          jump(Math.round((ticks * (e.clientX - box.left)) / box.width));
+          jump(shift(scene.pauses, 0, Math.round((duration * (e.clientX - box.left)) / box.width), ticks));
         }}
       >
         <defs>
@@ -204,8 +211,8 @@ export function MatchPanel({
           </linearGradient>
         </defs>
         <path d="M0 40H300" stroke="#877f71" strokeDasharray="3 4" />
-        <polyline points={graph} fill="none" stroke="url(#economic)" strokeWidth="2" />
-        <path d={`M${(tick / ticks) * 300} 0v80`} stroke="#eee" strokeWidth="2" />
+        <path d={graph} fill="none" stroke="url(#economic)" strokeWidth="2" />
+        <path d={`M${(matchTick(scene.pauses, tick) / duration) * 300} 0v80`} stroke="#eee" strokeWidth="2" />
       </svg>
     </section>
   );

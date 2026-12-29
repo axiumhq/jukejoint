@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { rememberMe, savedMe } from './me.ts';
 import { heroes } from './heroes.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -158,4 +159,82 @@ test('the offline catalog includes the item icons used in the scoreboard', async
     const data = readFileSync(new URL('./replay-media/item-' + id + '.webp', import.meta.url));
     assert.equal(data.toString('ascii', 8, 12), 'WEBP', id);
   }
+});
+
+test('only a unique participant matching the active account is identified', () => {
+  const local = ['localPlayer', 0, 2, 123];
+  const active = ['activeAccount', 0, 123];
+  const identify = (...rows) => parseFrames(text([...data, ...rows]), game).localSlot;
+  assert.equal(identify(local, active), 2);
+  assert.equal(identify(local), null);
+  assert.equal(identify(active), null);
+  assert.equal(identify(local, ['activeAccount', 0, 456]), null);
+  assert.equal(identify(local, ['localPlayer', 0, 1, 123], active), null);
+  assert.equal(identify(['localPlayer', 0, 99, 123], active), null);
+});
+
+test('manual selection is scoped to account and match, independent of names', () => {
+  const store = new Map([['replays.me', 'old nickname']]);
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, v),
+      removeItem: (k) => store.delete(k),
+    },
+  });
+  try {
+    assert.equal(savedMe(1, 123), null);
+    rememberMe(1, 123, 2);
+    assert.equal(savedMe(1, 123), 2);
+    assert.equal(savedMe(2, 123), null);
+    assert.equal(savedMe(1, 456), null);
+    assert.equal(savedMe(1, 0), null);
+    rememberMe(1, 123, null);
+    assert.equal(savedMe(1, 123), null);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  }
+});
+
+import { adjacentEvents } from './replay.ts';
+
+test('previous and next walk simultaneous deaths and objectives in both directions', () => {
+  const { events } = parseFrames(text([...data, ['death', 18, 1], ['death', 18, 2]]), game);
+  assert.equal(adjacentEvents(events, 17).next, events[0]);
+  for (const [i, e] of events.entries()) {
+    assert.equal(adjacentEvents(events, e.tick, e).previous, events[i - 1]);
+    assert.equal(adjacentEvents(events, e.tick, e).next, events[i + 1]);
+  }
+  assert.equal(adjacentEvents(events, 18.5).previous, events[2]);
+  assert.equal(adjacentEvents(events.slice(2), 18, events[0]).next, events[3]);
+});
+
+test('a life transition prevents interpolation across death or respawn', () => {
+  const { tracks } = parseFrames(text([...data, ['life', 16, 1, 2, true], ['life', 32, 1, 2, false]]), game);
+  assert.equal(position(tracks[0], 24).x, 0);
+  assert.equal(position(tracks[0], 32).alive, false);
+});
+
+test('eight seconds of match time survive consecutive pauses and speed changes', () => {
+  const pauses = [[100, 300], [301, 490]];
+  const target = 1000;
+  const start = reviewStart(target, 64, pauses);
+  assert.equal(start, 99);
+  let t = start;
+  for (const speed of [0.25, 0.5, 1, 2, 4, 8, 0.25]) t = shift(pauses, t, speed * 32, target);
+  assert.equal(t, target);
+  assert.equal(shift(pauses, t, -512), start);
+  assert.equal(shift(pauses, 0, matchTick(pauses, 490)), 490);
+});
+
+test('kills retain the victim and attacker separately and reject invalid attacker slots', () => {
+  const withKill = (slot) => parseFrames(text([...data, ['kill', 25, 2, slot, [], 0]]), game);
+  const death = withKill(1).events.find((event) => event.tick === 25);
+  assert.equal(death.slot, 2);
+  assert.equal(death.kill.killer, 1);
+  assert.equal(withKill(0).events.find((event) => event.tick === 25).kill.killer, 0);
+  for (const slot of [null, '1', 1.5, -1, 3]) assert.throws(() => withKill(slot));
 });

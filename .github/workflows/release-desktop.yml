@@ -6,15 +6,21 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing release tag to attach the Windows build to
-        required: true
+        description: Existing release tag to attach the Windows build to (required when publish is true)
+        required: false
+        default: ''
         type: string
+      publish:
+        description: Attach installer to the GitHub Release (set false for an artifact-only test build)
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-desktop-${{ github.event.release.tag_name || inputs.release_tag }}
+  group: release-desktop-${{ github.event.release.tag_name || inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -24,11 +30,12 @@ jobs:
     timeout-minutes: 60
     env:
       RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+      SHOULD_PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+          ref: ${{ (github.event_name == 'release' && github.event.release.tag_name) || (inputs.publish && inputs.release_tag) || github.ref }}
           persist-credentials: false
 
       # actions/setup-node v4.4.0
@@ -75,6 +82,9 @@ jobs:
       - name: Build bundled replay reader
         shell: pwsh
         run: |
+          # Remove this patch when the pinned reader includes Steam account matching.
+          git -C .deadlock-replay apply ../desktop/scripts/reader-account.patch
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao aplicar a identificação de conta no leitor.' }
           ./.deadlock-replay/build-windows.ps1
           if ($LASTEXITCODE -ne 0) { throw 'O build do leitor de replays falhou.' }
           $built = Get-ChildItem '.deadlock-replay/target' -Directory -Filter 'reader.*' |
@@ -92,15 +102,30 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          if ($env:RELEASE_TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag de release inválida: $env:RELEASE_TAG" }
-          $env:APP_VERSION = $Matches[1]
+          if ($env:SHOULD_PUBLISH -eq 'true') {
+            if ($env:RELEASE_TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag de release inválida: $env:RELEASE_TAG" }
+            $env:APP_VERSION = $Matches[1]
+          } else {
+            $env:APP_VERSION = if ($env:RELEASE_TAG -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { '0.0.1' }
+          }
           $env:APP_API_URL = 'https://api.jukejoint.app'
           $env:APP_ENGINE_ORIGIN = 'https://signal.jukejoint.app'
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Cadastre o secret TAURI_SIGNING_PRIVATE_KEY antes de publicar uma release.' }
           npm run build:release --prefix desktop
           if ($LASTEXITCODE -ne 0) { throw 'O build do app falhou.' }
 
+      - name: Upload test installer and reader artifacts
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-nsis-test-${{ github.run_id }}
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            desktop/src-tauri/resources/reader
+          retention-days: 7
+
       - name: Prepare installer and updater manifest
+        if: ${{ github.event_name == 'release' || inputs.publish }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,6 +156,7 @@ jobs:
           $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $bundle 'latest.json') -Encoding utf8NoBOM
 
       - name: Attach installer and updater package to GitHub Release
+        if: ${{ github.event_name == 'release' || inputs.publish }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

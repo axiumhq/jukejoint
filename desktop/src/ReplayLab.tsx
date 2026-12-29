@@ -8,29 +8,67 @@ import { fileSize, type BrokenMatch, type Library } from './library';
 import type { Replay } from './replay';
 import './replays.css';
 
-let activeImport: Promise<Replay | null> | null = null;
+const imports = new Map<number, Promise<Replay | null>>();
 
 export function ReplayLab() {
   useSyncExternalStore(subscribeLocale, getLocale, getServerLocale);
+  const [account, setAccount] = useState<number>();
+  const [failed, setFailed] = useState(false);
+  useLayoutEffect(() => {
+    let active = true;
+    let checking = false;
+    async function check() {
+      if (checking) return;
+      checking = true;
+      try {
+        const rows = await invoke<Library>('replay_library', { probe: true });
+        if (active) {
+          setAccount(rows.account);
+          setFailed(false);
+        }
+      } catch {
+        if (active) setFailed(true);
+      } finally {
+        checking = false;
+      }
+    }
+    void check();
+    const timer = window.setInterval(check, 2000);
+    window.addEventListener('focus', check);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
+  if (failed) return <p role="alert">{replayError('storage')}</p>;
+  return account === undefined ? null : <AccountLibrary key={account} account={account} />;
+}
+
+function AccountLibrary({ account }: { account: number }) {
+  const activeImport = imports.get(account);
   const [library, setLibrary] = useState<Library>();
   const [filter, setFilter] = useState({ hero: 0, days: 0 });
   const [selected, select] = useState<number>();
   const [view, setView] = useState<View>('report');
   const [last, setLast] = useState<number>();
   const [revision, refresh] = useState(0);
-  const [busy, setBusy] = useState<'import' | 'delete' | undefined>(() => (activeImport ? 'import' : undefined));
+  const [busy, setBusy] = useState<'import' | 'delete' | 'restore' | undefined>(() => (activeImport ? 'import' : undefined));
   const [error, setError] = useState('');
+  const [recovered, setRecovered] = useState<number>();
   const [deleted, setDeleted] = useState<BrokenMatch>();
   const game = library?.matches.find((r) => r.match === selected);
   const empty = library && !library.matches.length && !library.broken.length;
 
   async function reload() {
-    setLibrary(await invoke<Library>('replay_library'));
+    const rows = await invoke<Library>('replay_library');
+    if (rows.account === account) setLibrary(rows);
   }
 
   function open(match: number) {
     setError('');
     setDeleted(undefined);
+    setRecovered(undefined);
     setLast(match);
     setView('report');
     select(match);
@@ -39,11 +77,16 @@ export function ReplayLab() {
   async function importDemo() {
     setError('');
     setDeleted(undefined);
+    setRecovered(undefined);
     setBusy('import');
     try {
-      const pending = (activeImport ??= invoke<Replay | null>('replay_import').finally(() => {
-        activeImport = null;
-      }));
+      let pending = imports.get(account);
+      if (!pending) {
+        pending = invoke<Replay | null>('replay_import', { account }).finally(() => {
+          imports.delete(account);
+        });
+        imports.set(account, pending);
+      }
       const result = await pending;
       await reload();
       if (result) {
@@ -59,12 +102,31 @@ export function ReplayLab() {
     }
   }
 
+  async function restore() {
+    setDeleted(undefined);
+    setRecovered(undefined);
+    setBusy('restore');
+    setError('');
+    try {
+      const rows = await invoke<Library>('replay_library', { restore: account });
+      if (rows.account === account) {
+        setRecovered(rows.recovered);
+        setLibrary(rows);
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
   async function remove(item: BrokenMatch) {
     setError('');
     setDeleted(undefined);
+    setRecovered(undefined);
     setBusy('delete');
     try {
-      await invoke('replay_delete', { id: item.match, stamp: item.stamp });
+      await invoke('replay_delete', { account, id: item.match, stamp: item.stamp });
       setDeleted(item);
     } catch (e) {
       setError(String(e));
@@ -83,7 +145,7 @@ export function ReplayLab() {
     let active = true;
     invoke<Library>('replay_library')
       .then((rows) => {
-        if (!active) return;
+        if (!active || rows.account !== account) return;
         setLibrary(rows);
         if (rows.pending) void importDemo();
       })
@@ -103,9 +165,19 @@ export function ReplayLab() {
           {busy === 'import' ? msg.importing : msg.importFile}
         </button>
       </header>
+      {!game && !account && <p>{msg.localProfile}</p>}
+      {!game && library?.legacy && !!account && (
+        <div>
+          <p>{msg.legacyInfo}</p>
+          <button disabled={!!busy} onClick={restore}>{msg.restore}</button>
+        </div>
+      )}
       {error && <p role="alert">{replayError(error)}</p>}
-      <div role="status">{deleted && <p>{msg.deleted(deleted.match, fileSize(deleted.bytes))}</p>}</div>
-      {busy && <progress aria-label={busy === 'import' ? msg.processing : msg.deleting} />}
+      <div role="status">
+        {deleted && <p>{msg.deleted(deleted.match, fileSize(deleted.bytes))}</p>}
+        {recovered !== undefined && <p>{recovered ? msg.recovered(recovered) : msg.noRecovery}</p>}
+      </div>
+      {busy && <progress aria-label={busy === 'restore' ? msg.restore : busy === 'import' ? msg.processing : msg.deleting} />}
       {game ? (
         <>
           <div className="match">
@@ -123,6 +195,7 @@ export function ReplayLab() {
           </div>
           <Tactical
             key={game.match + '-' + revision}
+            account={account}
             game={game}
             measured={!!game.pauses}
             view={view}

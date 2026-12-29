@@ -1,3 +1,4 @@
+import { replayError, replays } from '../../web/src/i18n/replays.ts';
 import { setLocale } from '../../web/src/i18n/locale.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,4 +51,21 @@ test('hero options and sizes', () => {
     '18,3 MB',
     '2 GB',
   ]);
+});
+
+test('replay errors follow language changes without exposing raw system errors', () => {
+  try {
+    setLocale('pt-BR');
+    const keys = Object.keys(replays.errors).sort();
+    const pt = replayError('open');
+    assert.match(pt, /permissão/);
+    assert.equal(replayError('private/path'), replays.errors.unexpected);
+    setLocale('en');
+    assert.deepEqual(Object.keys(replays.errors).sort(), keys);
+    assert.match(replayError('open'), /permission/);
+    assert.equal(replayError('private/path'), replays.errors.unexpected);
+    assert.equal(replayError('constructor'), replays.errors.unexpected);
+  } finally {
+    setLocale('pt-BR');
+  }
 });

@@ -15,6 +15,9 @@ export type Library = {
   broken: BrokenMatch[];
   bytes: number;
   pending: boolean;
+  account: number;
+  legacy: boolean;
+  recovered: number;
 };
 export type Filter = { hero: number; days: number };
 

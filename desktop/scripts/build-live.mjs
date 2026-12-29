@@ -90,7 +90,7 @@ if (mode === 'release') {
     resources: {
       [join(resources, 'modlock.exe')]: 'modlock.exe',
       [join(resources, 'modos')]: 'modos',
-      ...(existsSync(join(resources, 'reader')) ? { [join(resources, 'reader')]: 'reader' } : {}),
+      [join(resources, 'reader')]: 'reader',
     },
     windows: { nsis: { installMode: 'currentUser' } },
   };
@@ -169,7 +169,11 @@ function stageRuntimeAssets() {
   copyModes(resources);
 }
 
-if (mode === 'release') stageRuntimeAssets();
+if (mode === 'release') {
+  const { verifyReader } = await import('./verify-reader.mjs');
+  verifyReader(join(resources, 'reader'));
+  stageRuntimeAssets();
+}
 
 writeFileSync(patchFile, JSON.stringify(patch));
 let r;

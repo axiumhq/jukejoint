@@ -1,20 +1,22 @@
-const ME = 'replays.me';
+// A slot identifies a participant only within this match. Never infer identity from a nickname.
+function key(match: number, account: number) {
+  return 'replays.me.v2.' + account + '.' + match;
+}
 
-/** The Steam name of whoever uses the app, chosen in "Este sou eu". */
-export function savedMe() {
+export function savedMe(match: number, account: number) {
   try {
-    return localStorage.getItem(ME);
+    const slot = Number(localStorage.getItem(key(match, account)));
+    return Number.isInteger(slot) && slot >= 1 && slot <= 12 ? slot : null;
   } catch {
     return null;
   }
 }
 
-export function rememberMe(name: string | null) {
+export function rememberMe(match: number, account: number, slot: number | null) {
   try {
-    if (name) localStorage.setItem(ME, name);
-    else localStorage.removeItem(ME);
+    if (slot === null) localStorage.removeItem(key(match, account));
+    else localStorage.setItem(key(match, account), String(slot));
   } catch {
-    /* sem storage: vale só nesta abertura */
+    // The current review still keeps the selection in React state.
   }
-  return name;
 }

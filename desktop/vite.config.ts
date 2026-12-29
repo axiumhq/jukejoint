@@ -10,7 +10,8 @@ export default defineConfig(({ command }) => ({
   plugins: [react()],
   // No app empacotado a tela mora em /_app/, ao lado do site (que fica na raiz de dist/).
   base: command === 'build' ? '/_app/' : '/',
-  resolve: { alias: { '@web': webSrc } },
+  // Shared web icons must use the desktop renderer's React context.
+  resolve: { alias: { '@web': webSrc }, dedupe: ['react', 'react-dom'] },
   server: {
     port: 5281,
     strictPort: true,

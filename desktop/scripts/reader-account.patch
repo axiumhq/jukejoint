@@ -1,0 +1,21 @@
+diff --git a/World.java b/World.java
+index b91d014..76323e1 100644
+--- a/World.java
++++ b/World.java
+@@ -25,3 +25,16 @@ public final class World {
+
++    private final Set<Integer> matched = new HashSet<>();
++    private final String localAccount = System.getenv("JJ_REPLAY_ACCOUNT");
++
+     void name(int slot, Entity controller) throws IOException {
++        // Compare in memory. Never export other participants' Steam IDs.
++        if (localAccount != null && !matched.contains(slot) && controller.hasProperty("m_steamID")
++                && controller.getProperty("m_steamID") instanceof Number id) {
++            long steam = id.longValue();
++            long account = steam & 0xffffffffL;
++            if ((steam >>> 32) == 0x01100001L && account != 0 && Long.toString(account).equals(localAccount)) {
++                matched.add(slot);
++                out.write("[\"localPlayer\",0," + slot + "," + account + "]\n");
++            }
++        }
+         if (named.contains(slot) || !controller.hasProperty("m_iszPlayerName")) return;
