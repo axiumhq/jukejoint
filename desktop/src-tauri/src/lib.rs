@@ -138,6 +138,7 @@ pub fn run() {
             commands::engine_join,
             commands::engine_stop,
             commands::engine_session,
+            commands::engine_game_status,
         ])
         .build(tauri::generate_context!())
         .expect("falha ao iniciar o app");

@@ -94,7 +94,18 @@ export interface InviteView {
 
 export type KnockState = 'pending' | 'accepted';
 
+type Room = {
+  ID: string;
+  Leader: string;
+  Queue: string;
+  Mode: string;
+  Challenge: string;
+  Players: { ID: string; Name: string }[] | null;
+  Members: Record<string, { Name: string; Ready: boolean; Vote: string }>;
+};
+export type WaitingSnapshot = {type:"waiting"; room: Room | null; self: string; code?: string };
 export type ServerMsg =
+  | WaitingSnapshot
   | {
       type: 'welcome';
       /** Versão do protocolo (server/README.md); ausente = 1. */
@@ -122,6 +133,7 @@ export type ServerMsg =
 
 /** Os pedidos que o site manda. O servidor valida cada um contra o estado atual. */
 export type Intent =
+  | { type: `waiting_${string}`; lobbyId: string; message?: string; userId?: string; code?: string; ready?: boolean; accept?: boolean }
   | { type: 'create'; lobby: { name: string; modeSlug: string; region: Region; slots: number; minPlayers: number; locked: boolean; beginners?: boolean; joinInProgress?: boolean } }
   | { type: 'join'; lobbyId: string }
   | { type: 'leave' }

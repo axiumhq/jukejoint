@@ -193,6 +193,7 @@ function applyLevel(level: Level): string[] {
 /* ───────── ganchos do servidor ───────── */
 
 export function world(map: string): void {
+  races.clear(); round = undefined
   const refused = cvar.apply({ ...cvar.arena, citadel_allow_duplicate_heroes: true })
   if (refused.length > 0) log('variáveis recusadas:', refused.join(', '))
   applyLevel(state.level)
@@ -213,6 +214,7 @@ export function frame(seconds: number): void {
   for (const p of state.people.values()) keepAlive(p)
   for (const b of state.bots) keepBot(b)
   for (const [k, t] of state.toggles) applyToggles(k, t)
+  activities()
   for (const d of [...state.drills.values()]) runDrill(d)
 }
 
@@ -515,4 +517,83 @@ export function reset(player: Player): void {
   player.resetHero(0)
   player.heal(100_000)
   reply(player, 'Herói como no começo: sem itens, sem melhorias, sem almas, e sem recarga e vida infinita desligados.')
+}
+
+const races = new Map<string,{origin:Vector;start:number;stage:number;next:number}>()
+const stages = ['Dash-jump · afaste-se 500', 'Wall-jump · suba 160', 'Zipline · afaste-se 1500', 'Volte ao início']
+let round: { end: number; entries: { name: string; drill: Drill }[] } | undefined
+
+export function movimento(player: Player) {
+  const pawn = player.pawn(),
+    c = connectionOf(player)
+  if (!pawn || !c) return reply(player, 'Escolha um herói para correr.')
+  races.set(keyOf(c), { origin: { ...pawn.position }, start: state.now, stage: 0, next: 0 })
+  reply(player, stages[0])
+}
+export function warmup(player: Player, args: string) {
+  if (args === 'mira') return alvos(player, '')
+  if (args === 'movimento') return movimento(player)
+  if (args === 'livre') {
+    const c = connectionOf(player)
+    if (c) races.delete(keyOf(c))
+    if (state.drills.has(player.slot)) parar(player)
+    return reply(player, 'Treino livre.')
+  }
+  reply(player, 'Use /warmup mira, movimento ou livre.')
+}
+export function competicao(player: Player) {
+  const group = [...state.people.values()]
+  if (
+    round ||
+    state.drills.size ||
+    !group.length ||
+    group.length * TARGET_COUNT + modBots() > MAX_MOD_BOTS ||
+    group.some((p) => !alive(p.player))
+  )
+    return reply(player, 'Aguarde todos os jogadores vivos e os alvos livres.')
+  const entries: { name: string; drill: Drill }[] = []
+  for (const p of group) {
+    alvos(p.player, '30')
+    const drill = state.drills.get(p.player.slot)
+    if (!drill) {
+      for (const e of entries) finishDrill(e.drill, false)
+      return reply(player, 'Rodada cancelada por falta de alvos.')
+    }
+    entries.push({ name: p.name, drill })
+  }
+  round = { end: state.now + 30, entries }
+}
+function activities() {
+  if (round && state.now >= round.end) {
+    const result = round.entries
+      .sort((a, b) => b.drill.score - a.drill.score)
+      .map((e) => e.name + ' ' + e.drill.score)
+      .join(' · ')
+    for (const p of state.people.values()) reply(p.player, 'Resultado · ' + result)
+    round = undefined
+  }
+  for (const [k, r] of races) {
+    const person = state.people.get(k)
+    if (!person) {
+      races.delete(k)
+      continue
+    }
+    const pos = person.player.pawn()?.position
+    if (!pos) continue
+    const distance = Math.hypot(pos.x - r.origin.x, pos.y - r.origin.y)
+    const time = (state.now - r.start).toFixed(1) + ' s'
+    if ([distance >= 500, pos.z - r.origin.z >= 160, distance >= 1500, distance <= 100][r.stage]) {
+      r.stage++
+      r.next = 0
+      if (r.stage === stages.length) {
+        races.delete(k)
+        person.player.announce('Circuito completo', time)
+        continue
+      }
+    }
+    if (state.now >= r.next) {
+      person.player.announce(stages[r.stage], time)
+      r.next = state.now + 1
+    }
+  }
 }

@@ -29,6 +29,7 @@ const (
 
 // wsClient is one WebSocket connection, as the hub sees it.
 type wsClient struct {
+	app    bool
 	uid    string
 	send   chan []byte
 	cancel context.CancelFunc
@@ -131,6 +132,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 	var ref *lobby.UserRef
 	if user != nil {
 		c.uid = user.ID
+		c.app = tokenFrom(r, false) == "" && tokenFrom(r, true) != ""
 		ref = &lobby.UserRef{ID: user.ID, Name: user.Name, Avatar: user.Avatar}
 	}
 	s.track(sid, c, true)
@@ -139,6 +141,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 	go s.writeLoop(ctx, conn, c)
 	s.cfg.Hub.Connect(c, ref)
 	defer s.cfg.Hub.Disconnect(c)
+	defer s.waits.disconnect(c)
 
 	bad := 0
 	for {
@@ -159,6 +162,12 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		} else if !s.wsRate.allow(key) {
 			bad++
 			c.Send(lobby.Msg{"type": "error", "req": in.Req, "code": "rate_limited", "message": "Calma: pedidos demais em pouco tempo."})
+		} else if strings.HasPrefix(in.Type, "waiting_") {
+			if s.waits.handle(c, ref, in) {
+				c.Send(lobby.Msg{"type": "ack", "req": in.Req})
+			} else {
+				c.Send(lobby.Msg{"type": "error", "req": in.Req, "code": "waiting", "message": "Sala indisponível ou ação não permitida."})
+			}
 		} else if ack, herr := s.cfg.Hub.Handle(c.uid, in); herr != nil {
 			c.Send(lobby.Msg{"type": "error", "req": in.Req, "code": herr.Code, "message": herr.Message})
 		} else {

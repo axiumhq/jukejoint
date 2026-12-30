@@ -106,6 +106,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 }
 
 export const desktop = {
+  gameStatus: () => call<boolean>("engine_game_status"),
   check: () => call<EngineCheck>('engine_check'),
   /** Hospeda o modo pelo slug; o app resolve a pasta do projeto (o site nunca manda caminho). */
   host: (mode: string) => call<SessionInfo>('engine_host', { mode }),

@@ -220,7 +220,7 @@ Antes de abrir
   3. Mantenha as 3 coisas juntas, na mesma pasta:
        ${brand}.exe     o app
        modlock.exe      o motor
-       modos\\          os modos (o Duelo à Meia-Noite e o de teste, hello)
+       modos\\          os modos incluídos (${projects.join(', ')})
 
 Abrir
   Dê dois cliques em ${brand}.exe. O Windows (SmartScreen) pode avisar que o app é de um editor
@@ -235,7 +235,11 @@ Entrar
   o app recebe só o seu ID e o nome público.
 
 Jogar
-  Feche o Deadlock antes de entrar numa sala: o app abre o jogo sozinho na hora certa.
+  Para iniciar ou entrar em um treino, feche o Deadlock antes. O app abre o jogo.
+  Com o jogo aberto, use a Sala de Espera para organizar o grupo e votar no desafio.
+  A fila escolhida pelo líder serve para combinar o modo. Inicie a busca no Deadlock.
+  No Campo de Treino, use /warmup livre para sair da rotina, /movimento para reiniciar
+  o circuito ou /competicao para disputar 30 segundos com o grupo quando os alvos estiverem livres.
 `;
 writeFileSync(join(out, 'LEIA-ME.txt'), '\ufeff' + leiaMe.replace(/\n/g, '\r\n'));
 

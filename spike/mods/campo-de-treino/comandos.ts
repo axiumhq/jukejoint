@@ -4,6 +4,7 @@ import { type Player } from 'modlock'
 
 import {
   alvos,
+  movimento, warmup, competicao,
   almas,
   bot,
   dificuldade,
@@ -29,13 +30,40 @@ export interface Command {
 }
 
 export const COMMANDS: readonly Command[] = [
+  { name: 'movimento', aliases: [], usage: 'movimento', help: 'Inicia o circuito cronometrado.', run: movimento },
+  { name: 'warmup', aliases: [], usage: 'warmup <mira|movimento|livre>', help: 'Escolhe a rotina.', run: warmup },
+  { name: 'competicao', aliases: [], usage: 'competicao', help: 'Disputa de alvos em 30 segundos.', run: competicao },
   { name: 'ajuda', aliases: [], usage: '', help: 'mostra esta lista', run: (p) => ajuda(p) },
-  { name: 'alvos', aliases: ['drill'], usage: '[segundos]', help: `treino de alvos (${DRILL_SECONDS} s sem número): acerto vale 1, cabeça vale 2`, run: alvos },
+  {
+    name: 'alvos',
+    aliases: ['drill'],
+    usage: '[segundos]',
+    help: `treino de alvos (${DRILL_SECONDS} s sem número): acerto vale 1, cabeça vale 2`,
+    run: alvos,
+  },
   { name: 'parar', aliases: [], usage: '', help: 'termina o seu treino de alvos', run: (p) => parar(p) },
-  { name: 'bot', aliases: [], usage: '[herói]', help: `chama um bot na sua frente (até ${MAX_PRACTICE_BOTS} no campo)`, run: bot },
+  {
+    name: 'bot',
+    aliases: [],
+    usage: '[herói]',
+    help: `chama um bot na sua frente (até ${MAX_PRACTICE_BOTS} no campo)`,
+    run: bot,
+  },
   { name: 'semBots', aliases: [], usage: '', help: 'tira todos os bots de treino', run: (p) => semBots(p) },
-  { name: 'dificuldade', aliases: [], usage: '[parado|passivo|ativo]', help: 'o que os bots fazem: ficam parados, andam, ou andam e atacam', run: dificuldade },
-  { name: 'semRecarga', aliases: [], usage: '', help: 'liga ou desliga as habilidades sem recarga, só para você', run: (p) => semRecarga(p) },
+  {
+    name: 'dificuldade',
+    aliases: [],
+    usage: '[parado|passivo|ativo]',
+    help: 'o que os bots fazem: ficam parados, andam, ou andam e atacam',
+    run: dificuldade,
+  },
+  {
+    name: 'semRecarga',
+    aliases: [],
+    usage: '',
+    help: 'liga ou desliga as habilidades sem recarga, só para você',
+    run: (p) => semRecarga(p),
+  },
   { name: 'vida', aliases: [], usage: '', help: 'liga ou desliga a vida infinita, só para você', run: (p) => vida(p) },
   { name: 'almas', aliases: [], usage: '[quantidade]', help: 'ganha almas (10000 sem número)', run: almas },
   { name: 'item', aliases: [], usage: '<nome>', help: 'ganha um item, pelo nome da loja do jogo', run: item },

@@ -1,3 +1,5 @@
+import { WaitingProvider } from './waiting';
+import type { WaitingSnapshot } from '../lib/api';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { Lobby } from '../data/lobbies';
@@ -41,6 +43,7 @@ export function LiveSessionProvider({ api, children }: { api: string; children: 
   const location = useLocation();
   const [state, setState] = useState<LiveState>(EMPTY_LIVE);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const [waiting,setWaiting]=useState<WaitingSnapshot>();
   const [devLogin, setDevLogin] = useState(false);
   // Um login iniciado antes de a janela recarregar continua esperando a volta do navegador.
   const [authPending, setAuthPending] = useState(() => IN_DESKTOP && hasPending());
@@ -107,6 +110,11 @@ export function LiveSessionProvider({ api, children }: { api: string; children: 
     const c = new LiveClient({
       url: wsUrl(api),
       onMessage: (m) => {
+        if (m.type === 'waiting') {
+          setWaiting(m);
+          return;
+        }
+        if (m.type === 'welcome') setWaiting(undefined);
         setState((s) => reduce(s, m, Date.now()));
         onEvent(m);
       },
@@ -582,5 +590,5 @@ export function LiveSessionProvider({ api, children }: { api: string; children: 
     ],
   );
 
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={value}><WaitingProvider snapshot={waiting} request={request}>{children}</WaitingProvider></SessionContext.Provider>;
 }

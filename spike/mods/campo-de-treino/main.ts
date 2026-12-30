@@ -4,20 +4,32 @@
 // autoteste com bots em probe.ts. /ajuda lista os comandos no jogo.
 import { command, onDamage, onFrame, onStart, onWorld } from 'modlock'
 
-import { damage, frame, world } from './campo'
+import { damage, frame, world, state, warmup } from './campo'
 import { COMMANDS, namesOf } from './comandos'
 import { drawHud } from './hud'
 import { Probe } from './probe'
 
 let probe: Probe | undefined
 
+let preset = ''
+const started = new Set<string>()
 onStart((args) => {
+  preset = args.find((a) => a === 'mira' || a === 'movimento') ?? ''
   if (args.includes('probe')) probe = new Probe()
 })
-onWorld((map) => world(map))
+onWorld((map) => {
+  started.clear()
+  world(map)
+})
 onDamage((hit) => damage(hit))
 onFrame((f) => {
   frame(f.timeSeconds)
+  if (preset)
+    for (const [key, p] of state.people) {
+      if (started.has(key) || !p.seated || !p.player.pawn()) continue
+      started.add(key)
+      warmup(p.player, preset)
+    }
   drawHud()
   probe?.tick(f.timeSeconds)
 })
