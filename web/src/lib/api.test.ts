@@ -246,6 +246,17 @@ describe('LiveClient', () => {
     expect(got.map((m) => m.type)).toEqual(['lobby']);
   });
 
+  it('entrega a sala de espera sem alterar a sala de partida', async () => {
+    const { c, got, sock } = make();
+    sock().open();
+    const pending = c.request({ type: 'waiting_open', lobbyId: 'abc', accept: false });
+    sock().push({ type: 'waiting', room: null, self: 'dev:ana' });
+    sock().push({ type: 'ack', req: 1 });
+    await pending;
+    expect(got[0]?.type).toBe('waiting');
+    expect(run(got)).toEqual(EMPTY_LIVE);
+  });
+
   it('ignora lixo do socket', () => {
     const { got, sock } = make();
     sock().open();

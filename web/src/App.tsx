@@ -1,3 +1,4 @@
+import { WaitingPage } from "./state/waiting";
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Shell';
@@ -118,6 +119,7 @@ export function App() {
           <Routes>
             <Route element={<Layout />}>
               <Route index element={<Home />} />
+              <Route path="espera/:id?" element={<WaitingPage />} />
               <Route path="lobbies" element={<ToBrowser />} />
               <Route
                 path="sala/:id"

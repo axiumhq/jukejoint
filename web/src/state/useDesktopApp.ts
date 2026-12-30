@@ -33,7 +33,7 @@ export function useDesktopApp(pushToast: (message: string) => void) {
     const offCheck = onDesktop<EngineCheck>(DESKTOP_EVENTS.check, apply);
     const offLink = onDesktop<unknown>(DESKTOP_EVENTS.deepLink, (payload) => {
       const id = lobbyIdFromLink(payload);
-      if (id) navigate(`/sala/${encodeURIComponent(id)}`);
+      if (id?.startsWith("wait_")) navigate(`/espera/${encodeURIComponent(id.slice(5))}`); else if (id) navigate(`/sala/${encodeURIComponent(id)}`);
       else pushToast(D.invalidLink);
     });
     const offBad = onDesktop<unknown>(DESKTOP_EVENTS.deepLinkInvalid, (reason) =>

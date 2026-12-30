@@ -1,0 +1,36 @@
+.waiting {
+  max-width: 960px;
+  margin: auto;
+  padding: clamp(18px, 4vw, 56px);
+  overflow-wrap: anywhere;
+}
+.waiting section {
+  border-top: 1px solid #93846b66;
+  margin-top: 24px;
+  padding-top: 18px;
+}
+.waiting p,
+.waiting h2 {
+  margin: 10px 0;
+}
+.waiting button,
+.waiting input {
+  padding: 10px 16px;
+  margin: 4px 8px 4px 0;
+  background: #272724;
+  color: #f5ebd0;
+  border: 1px solid #93846b;
+  border-radius: 6px;
+  max-width: 100%;
+}
+.waiting input {
+  width: 360px;
+}
+.waiting button:hover,
+.waiting button[aria-pressed='true'] {
+  background: #edc581;
+  color: #211a16;
+}
+.waiting button:disabled {
+  opacity: 0.55;
+}

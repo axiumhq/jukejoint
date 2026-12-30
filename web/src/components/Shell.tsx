@@ -1,3 +1,4 @@
+import { WaitingPill } from "../state/waiting";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useFriends, useLiveStats, useMediaQuery } from '../hooks';
@@ -44,6 +45,7 @@ interface NavItem {
 const navItems = (): NavItem[] => [
   { to: '/', label: t.header.nav.play, icon: 'navPlay' },
   { to: '/modos', label: t.header.nav.modes, icon: 'navModes' },
+  ...(IN_DESKTOP ? [{to:"/espera", label:"Sala de espera",icon:"navPlay" as const}] : []),
   { to: '/novidades', label: t.header.nav.today, icon: 'navToday' },
   { to: '/instalar', label: t.header.nav.install, icon: 'navInstall', webOnly: true },
 ];
@@ -263,7 +265,7 @@ export function TopBar({ inert }: { inert?: boolean }) {
       </Link>
       <span className="tb-sp" />
       <Search open={searchOpen} onOpenChange={setSearchOpen} />
-      {inRoom ? <RoomPill /> : <LiveCount />}
+      {inRoom ? <RoomPill /> : <WaitingPill><LiveCount /></WaitingPill>}
       <button
         type="button"
         className="icon-btn only-phone"

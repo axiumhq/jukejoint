@@ -536,3 +536,112 @@ describe('Campo de Treino', () => {
     })
   })
 })
+
+it('sincroniza dois jogadores, empata e reinicia a competição', async () => {
+  const { w, campo } = await load()
+  const a = person(w),
+    b = person(w, 'Bia', 1)
+  w.type(a, '/competicao')
+  expect(campo.state.drills.size).toBe(2)
+  w.tick(31)
+  expect(b.said('Resultado · Ana 0 · Bia 0')).toBe(true)
+  w.type(b, '/competicao')
+  expect(campo.state.drills.size).toBe(2)
+})
+
+it('inicia o preset de mira uma vez e aceita voltar ao treino livre', async () => {
+  const { w, campo } = await load()
+  w.world.startFns.forEach((fn) => fn(['mira']))
+  const a = person(w)
+  w.tick(4)
+  expect(campo.state.drills.has(a.slot)).toBe(true)
+  w.type(a, '/warmup livre')
+  w.tick(1)
+  expect(campo.state.drills.size).toBe(0)
+})
+it('exige checkpoints em ordem e mantém relógios individuais', async () => {
+  const { w } = await load()
+  const a = person(w),
+    b = person(w, 'Bia', 1)
+  w.type(a, '/movimento')
+  w.type(b, '/warmup movimento')
+  const pos = a.pawnState!.position
+  const origin = { ...pos }
+  const move = (x: number, z: number) => {
+    Object.assign(pos, { x: origin.x + x, z: origin.z + z })
+    w.tick(0.2)
+  }
+  move(1600, 0)
+  move(0, 0)
+  expect(a.log.some((x) => x.includes('Circuito completo'))).toBe(false)
+  move(600, 180)
+  move(1600, 0)
+  move(0, 0)
+  expect(a.log.some((x) => x.includes('Circuito completo'))).toBe(true)
+  expect(b.log.some((x) => x.includes('Circuito completo'))).toBe(false)
+})
+
+it('mantém o placar de quem sai, fecha aos 30 s e zera na rodada seguinte', async () => {
+  const l = await load()
+  const { w, campo } = l
+  const a = person(w)
+  const b = person(w, 'Bia', 1)
+  w.type(a, '/competicao')
+  w.tick(1)
+  const first = drillOf(l, a)
+  const victim = target(l, a, 0)
+  w.hit(target(l, b, 0), 10, b, 1)
+  w.leave(b)
+  w.tick(28.8)
+  expect(a.said('Resultado ·')).toBe(false)
+  w.hit(victim, 10, a, 2)
+  w.tick(0.3)
+  expect(a.said('Resultado · Bia 2 · Ana 1')).toBe(true)
+  expect(campo.state.drills.size).toBe(0)
+  w.hit(victim, 10, a, 1)
+  expect(first.score).toBe(1)
+  w.type(a, '/competicao')
+  expect(drillOf(l, a).score).toBe(0)
+})
+
+it('reinicia o circuito a partir da posição atual e descarta a etapa antiga', async () => {
+  const { w } = await load()
+  w.world.startFns.forEach(fn => fn(['movimento']))
+  const a = person(w)
+  w.tick(4)
+  a.pawnState!.position.x += 600
+  w.tick(1)
+  expect(a.log.at(-1)).toContain('Wall-jump')
+  w.type(a, '/movimento')
+  w.tick(0.2)
+  expect(a.log.at(-1)).toContain('Dash-jump')
+})
+
+it('mantém o circuito iniciado antes da atualização da lista de jogadores', async () => {
+  const { w } = await load()
+  w.tick(0.1)
+  const a = w.join('Ana', 0)
+  w.seat(a)
+  w.type(a, '/movimento')
+  w.tick(0.2)
+  expect(a.log.some(line => line.startsWith('announce:Dash-jump'))).toBe(true)
+  w.type(a, '/ajuda')
+  expect(a.said('/movimento movimento')).toBe(false)
+  expect(a.said('/warmup <mira|movimento|livre>')).toBe(true)
+  expect(a.said('/competicao competicao')).toBe(false)
+})
+
+it('repete preset após falha temporária e respeita parada explícita', async () => {
+  const { w, campo } = await load()
+  w.world.startFns.forEach(fn => fn(['mira']))
+  w.world.botsRefused = true
+  const a = person(w)
+  w.tick(3)
+  expect(a.said('Os alvos não entraram')).toBe(true)
+  w.world.botsRefused = false
+  w.tick(2.1)
+  expect(campo.state.drills.has(a.slot)).toBe(true)
+  w.type(a, '/parar')
+  w.tick(4)
+  expect(campo.state.drills.size).toBe(0)
+})

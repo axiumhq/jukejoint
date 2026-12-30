@@ -275,6 +275,28 @@ struct Captured {
 }
 
 impl ModlockCli {
+    fn host_project(&self, project: &Path, preset: Option<&str>) -> Result<SessionInfo, EngineError> {
+        self.active_session_guard()?;
+        let dir = super::validate::project_dir(project)?;
+        self.verified_bin()?;
+        self.refuse_if_game_open()?;
+        self.start_daemon()?;
+        let target = dir.display().to_string();
+        let mut flags = args::host();
+        if let Some(value) = preset {
+            flags.extend(["--".into(), value.into()]);
+        }
+        self.spawn_session(SessionKind::Host, flags, &dir, target)
+    }
+
+    pub fn warmup(&self, preset: &str) -> Result<SessionInfo, EngineError> {
+        if !matches!(preset, "mira" | "movimento") {
+            return Err(EngineError::new("modo_invalido", "Treino desconhecido."));
+        }
+        let resolved = self.catalog.resolve(&ModeSlug::parse("campo-de-treino")?)?;
+        self.host_project(&resolved.dir, Some(preset))
+    }
+
     pub fn new(cfg: EngineConfig, sink: EventSink) -> Self {
         Self {
             catalog: Catalog::new(cfg.modes_root.clone()),
@@ -862,13 +884,7 @@ impl EngineAdapter for ModlockCli {
     }
 
     fn host(&self, project: &Path) -> Result<SessionInfo, EngineError> {
-        self.active_session_guard()?;
-        let dir = super::validate::project_dir(project)?;
-        self.verified_bin()?;
-        self.refuse_if_game_open()?;
-        self.start_daemon()?;
-        let target = dir.display().to_string();
-        self.spawn_session(SessionKind::Host, args::host(), &dir, target)
+        self.host_project(project, None)
     }
 
     fn host_mode(&self, mode: &ModeSlug) -> Result<SessionInfo, EngineError> {

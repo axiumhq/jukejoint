@@ -88,6 +88,10 @@ pub async fn engine_daemon_stop(state: State<'_, AppState>) -> Result<DaemonInfo
 /// (`engine/catalog.rs`); o site nunca manda caminho.
 #[tauri::command]
 pub async fn engine_host(state: State<'_, AppState>, mode: String) -> Result<SessionInfo, EngineError> {
+    if let Some(preset) = mode.strip_prefix("warmup-") {
+        let preset = preset.to_owned();
+        return blocking(&state, move |e| e.warmup(&preset)).await;
+    }
     let mode = ModeSlug::parse(&mode)?;
     blocking(&state, move |e| e.host_mode(&mode)).await
 }
@@ -106,4 +110,11 @@ pub async fn engine_stop(state: State<'_, AppState>) -> Result<StopReport, Engin
 #[tauri::command]
 pub async fn engine_session(state: State<'_, AppState>) -> Result<Option<SessionInfo>, EngineError> {
     Ok(state.engine.session())
+}
+
+#[tauri::command]
+pub fn engine_game_status() -> Result<bool, String> {
+    crate::engine::system::process_ids_named("deadlock.exe")
+        .map(|ids| !ids.is_empty())
+        .map_err(|e| e.to_string())
 }

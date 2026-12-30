@@ -62,6 +62,7 @@ type Config struct {
 
 // Server serves the API.
 type Server struct {
+	waits    waitingHub
 	cfg      Config
 	self     string
 	allowed  map[string]bool
