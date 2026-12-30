@@ -24,6 +24,7 @@
     "allow-engine-join",
     "allow-engine-stop",
     "allow-engine-session",
+    "allow-engine-game-status",
     "updater:default"
   ]
 }

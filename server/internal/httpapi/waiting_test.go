@@ -13,7 +13,7 @@ func TestWaitingGroup(t *testing.T) {
 	yes := true
 	id := ""
 	act := func(c *wsClient, op, value string) bool {
-		return h.handle(c, &lobby.UserRef{ID: c.uid, Name: c.uid}, lobby.Intent{Type: "waiting_" + op, LobbyID: id, Accept: &yes, Message: value, Code: "secret", UserID: "a"})
+		return h.handle(c, &lobby.UserRef{ID: c.uid, Name: c.uid}, lobby.Intent{Revision: 1, Type: "waiting_" + op, LobbyID: id, Accept: &yes, Message: value, Code: "secret", UserID: "a"})
 	}
 	if act(guest, "open", "") || !act(host, "open", "") {
 		t.Fatal("desktop creation")
@@ -42,6 +42,9 @@ func TestWaitingGroup(t *testing.T) {
 	if !act(host, "event", "B?") || !act(guest, "open", "") || r.Members["b"].Vote != "" {
 		t.Fatal("stale vote")
 	}
+	if act(guest, "vote", "Sim") {
+		t.Fatal("stale vote")
+	}
 	if !act(host, "host", "Mira") || !act(host, "joined", "Ana") || !act(host, "joined", "Ana") || len(r.Players) != 1 {
 		t.Fatal("presence")
 	}
@@ -50,7 +53,15 @@ func TestWaitingGroup(t *testing.T) {
 			t.Fatal("code leaked")
 		}
 	}
+	browser := &wsClient{uid: host.uid, send: make(chan []byte, 64)}
+	if !act(browser, "open", "") {
+		t.Fatal("browser")
+	}
 	h.disconnect(host)
+	if r.Mode != "" || r.code != "" || len(r.Players) != 0 || r.publisher != nil {
+		t.Fatal("publisher disconnected while browser remains")
+	}
+	h.disconnect(browser)
 	if r.code != "" || !act(host, "open", "") || r.Queue != "Ranked" || r.Challenge != "B?" {
 		t.Fatal("restore")
 	}
@@ -69,11 +80,15 @@ func TestWaitingWebSocket(t *testing.T) {
 	}
 	a.send(lobby.Intent{Type: "waiting_open", Accept: boolPointer(true)})
 	id := a.until("waiting")["room"].(map[string]any)["ID"].(string)
+	b.send(lobby.Intent{Type: "waiting_open", LobbyID: "missing"})
+	if b.until("error")["code"] != "waiting_missing" {
+		t.Fatal("missing room")
+	}
 	b.send(lobby.Intent{Type: "waiting_open", LobbyID: id})
 	b.until("waiting")
 	a.send(lobby.Intent{Type: "waiting_event", LobbyID: id, Message: "Objetivo?"})
 	b.until("waiting")
-	b.send(lobby.Intent{Type: "waiting_vote", LobbyID: id, Message: "Sim"})
+	b.send(lobby.Intent{Revision: 1, Type: "waiting_vote", LobbyID: id, Message: "Sim"})
 	vote := b.until("waiting")["room"].(map[string]any)["Members"].(map[string]any)["dev:bia"].(map[string]any)["Vote"]
 	if vote != "Sim" {
 		t.Fatal(vote)
@@ -81,6 +96,19 @@ func TestWaitingWebSocket(t *testing.T) {
 	a.send(lobby.Intent{Type: "waiting_host", LobbyID: id, Message: "Mira", Code: "abc123"})
 	if _, ok := b.until("waiting")["code"]; ok {
 		t.Fatal("web received host code")
+	}
+	a.until("ack")
+	a.send(lobby.Intent{Type: "waiting_leave", LobbyID: id})
+	for client, uid := range map[*wsConn]string{a: "dev:ana", b: "dev:bia"} {
+		for {
+			msg := client.until("waiting")
+			if msg["room"] == nil {
+				if msg["self"] != uid {
+					t.Fatal(msg)
+				}
+				break
+			}
+		}
 	}
 }
 func boolPointer(v bool) *bool { return &v }

@@ -30,9 +30,9 @@ export interface Command {
 }
 
 export const COMMANDS: readonly Command[] = [
-  { name: 'movimento', aliases: [], usage: 'movimento', help: 'Inicia o circuito cronometrado.', run: movimento },
-  { name: 'warmup', aliases: [], usage: 'warmup <mira|movimento|livre>', help: 'Escolhe a rotina.', run: warmup },
-  { name: 'competicao', aliases: [], usage: 'competicao', help: 'Disputa de alvos em 30 segundos.', run: competicao },
+  { name: 'movimento', aliases: [], usage: '', help: 'Inicia o circuito cronometrado.', run: movimento },
+  { name: 'warmup', aliases: [], usage: '<mira|movimento|livre>', help: 'Escolhe a rotina.', run: warmup },
+  { name: 'competicao', aliases: [], usage: '', help: 'Disputa de alvos em 30 segundos.', run: competicao },
   { name: 'ajuda', aliases: [], usage: '', help: 'mostra esta lista', run: (p) => ajuda(p) },
   {
     name: 'alvos',

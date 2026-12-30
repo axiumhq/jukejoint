@@ -616,3 +616,32 @@ it('reinicia o circuito a partir da posição atual e descarta a etapa antiga', 
   w.tick(0.2)
   expect(a.log.at(-1)).toContain('Dash-jump')
 })
+
+it('mantém o circuito iniciado antes da atualização da lista de jogadores', async () => {
+  const { w } = await load()
+  w.tick(0.1)
+  const a = w.join('Ana', 0)
+  w.seat(a)
+  w.type(a, '/movimento')
+  w.tick(0.2)
+  expect(a.log.some(line => line.startsWith('announce:Dash-jump'))).toBe(true)
+  w.type(a, '/ajuda')
+  expect(a.said('/movimento movimento')).toBe(false)
+  expect(a.said('/warmup <mira|movimento|livre>')).toBe(true)
+  expect(a.said('/competicao competicao')).toBe(false)
+})
+
+it('repete preset após falha temporária e respeita parada explícita', async () => {
+  const { w, campo } = await load()
+  w.world.startFns.forEach(fn => fn(['mira']))
+  w.world.botsRefused = true
+  const a = person(w)
+  w.tick(3)
+  expect(a.said('Os alvos não entraram')).toBe(true)
+  w.world.botsRefused = false
+  w.tick(2.1)
+  expect(campo.state.drills.has(a.slot)).toBe(true)
+  w.type(a, '/parar')
+  w.tick(4)
+  expect(campo.state.drills.size).toBe(0)
+})

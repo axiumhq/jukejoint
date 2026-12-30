@@ -12,6 +12,7 @@ import { Probe } from './probe'
 let probe: Probe | undefined
 
 let preset = ''
+const retryAt = new Map<string, number>()
 const started = new Set<string>()
 onStart((args) => {
   preset = args.find((a) => a === 'mira' || a === 'movimento') ?? ''
@@ -19,6 +20,7 @@ onStart((args) => {
 })
 onWorld((map) => {
   started.clear()
+  retryAt.clear()
   world(map)
 })
 onDamage((hit) => damage(hit))
@@ -27,8 +29,11 @@ onFrame((f) => {
   if (preset)
     for (const [key, p] of state.people) {
       if (started.has(key) || !p.seated || !p.player.pawn()) continue
-      started.add(key)
-      warmup(p.player, preset)
+      if ((retryAt.get(key) ?? 0) > f.timeSeconds) continue
+      if (warmup(p.player, preset)) {
+        retryAt.delete(key)
+        started.add(key)
+      } else retryAt.set(key, f.timeSeconds + 2)
     }
   drawHud()
   probe?.tick(f.timeSeconds)

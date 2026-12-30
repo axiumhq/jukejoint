@@ -41,16 +41,17 @@ var (
 // Intent is what a client asks for. The server validates it against the
 // current state and decides; nothing in it is trusted.
 type Intent struct {
-	Type    string       `json:"type"`
-	Req     int64        `json:"req,omitempty"`
-	LobbyID string       `json:"lobbyId,omitempty"`
-	UserID  string       `json:"userId,omitempty"`
-	Ready   *bool        `json:"ready,omitempty"`
-	Accept  *bool        `json:"accept,omitempty"`
-	Message string       `json:"message,omitempty"`
-	Code    string       `json:"code,omitempty"`
-	Step    *int         `json:"step,omitempty"`
-	Lobby   *CreateLobby `json:"lobby,omitempty"`
+	Revision uint64       `json:"revision,omitempty"`
+	Type     string       `json:"type"`
+	Req      int64        `json:"req,omitempty"`
+	LobbyID  string       `json:"lobbyId,omitempty"`
+	UserID   string       `json:"userId,omitempty"`
+	Ready    *bool        `json:"ready,omitempty"`
+	Accept   *bool        `json:"accept,omitempty"`
+	Message  string       `json:"message,omitempty"`
+	Code     string       `json:"code,omitempty"`
+	Step     *int         `json:"step,omitempty"`
+	Lobby    *CreateLobby `json:"lobby,omitempty"`
 }
 
 // Msg is a server message: a "type" plus its fields.

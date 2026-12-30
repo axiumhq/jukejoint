@@ -22,6 +22,8 @@ type absentMember struct {
 	until time.Time
 }
 type waitingRoom struct {
+	Revision                           uint64
+	publisher                          *wsClient
 	absent                             map[string]absentMember
 	ID, Leader, Queue, Mode, Challenge string
 	Members                            map[string]*member
@@ -52,14 +54,24 @@ func (h *waitingHub) disconnect(c *wsClient) {
 }
 func (h *waitingHub) remove(r *waitingRoom, c *wsClient, leave bool) {
 	delete(r.clients, c)
+	published := r.publisher == c
+	if published {
+		r.publisher = nil
+		r.code = ""
+		r.Mode = ""
+		r.Players = nil
+	}
 	for other := range r.clients {
 		if other.uid == c.uid {
+			if published {
+				r.publish()
+			}
 			return
 		}
 	}
 	if leave && c.uid == r.Leader {
 		for other := range r.clients {
-			other.Send(lobby.Msg{"type": "waiting", "room": nil})
+			other.Send(lobby.Msg{"type": "waiting", "room": nil, "self": other.uid})
 		}
 		delete(h.rooms, r.ID)
 		return
@@ -96,12 +108,17 @@ func (h *waitingHub) remove(r *waitingRoom, c *wsClient, leave bool) {
 				}
 			}
 			for other := range r.clients {
-				other.Send(lobby.Msg{"type": "waiting", "room": nil})
+				other.Send(lobby.Msg{"type": "waiting", "room": nil, "self": other.uid})
 			}
 			delete(h.rooms, r.ID)
 		})
 	}
 	r.publish()
+}
+func (h *waitingHub) exists(id string) bool {
+	h.Lock()
+	defer h.Unlock()
+	return h.rooms[id] != nil
 }
 func (h *waitingHub) handle(c *wsClient, u *lobby.UserRef, i lobby.Intent) bool {
 	h.Lock()
@@ -163,7 +180,7 @@ func (h *waitingHub) handle(c *wsClient, u *lobby.UserRef, i lobby.Intent) bool 
 	switch i.Type {
 	case "waiting_leave":
 		h.remove(r, c, true)
-		c.Send(lobby.Msg{"type": "waiting", "room": nil})
+		c.Send(lobby.Msg{"type": "waiting", "room": nil, "self": c.uid})
 		return true
 	case "waiting_ready":
 		if i.Ready == nil {
@@ -171,7 +188,7 @@ func (h *waitingHub) handle(c *wsClient, u *lobby.UserRef, i lobby.Intent) bool 
 		}
 		m.Ready = *i.Ready
 	case "waiting_vote":
-		if r.Challenge == "" || (i.Message != "Sim" && i.Message != "Não") {
+		if r.Challenge == "" || i.Revision != r.Revision || (i.Message != "Sim" && i.Message != "Não") {
 			return false
 		}
 		m.Vote = i.Message
@@ -191,6 +208,7 @@ func (h *waitingHub) handle(c *wsClient, u *lobby.UserRef, i lobby.Intent) bool 
 			if len(i.Message) < 1 || len(i.Message) > 160 {
 				return false
 			}
+			r.Revision++
 			r.Challenge = i.Message
 			for id, a := range r.absent {
 				a.state.Vote = ""
@@ -211,10 +229,15 @@ func (h *waitingHub) handle(c *wsClient, u *lobby.UserRef, i lobby.Intent) bool 
 			if r.Mode != i.Message || i.Message == "" {
 				r.Players = nil
 			}
+			if i.Message == "" {
+				r.publisher = nil
+			} else {
+				r.publisher = c
+			}
 			r.Mode = i.Message
 			r.code = i.Code
 		case "waiting_joined", "waiting_left":
-			if r.Mode == "" || i.Message == "" || len(i.Message) > 128 {
+			if r.publisher != c || r.Mode == "" || i.Message == "" || len(i.Message) > 128 {
 				return false
 			}
 			if i.Type == "waiting_joined" {

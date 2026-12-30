@@ -284,7 +284,7 @@ impl ModlockCli {
         let target = dir.display().to_string();
         let mut flags = args::host();
         if let Some(value) = preset {
-            flags.extend(["--arg".into(), value.into()]);
+            flags.extend(["--".into(), value.into()]);
         }
         self.spawn_session(SessionKind::Host, flags, &dir, target)
     }

@@ -160,12 +160,13 @@ export function LiveSessionProvider({ api, children }: { api: string; children: 
   }, [location, navigate, pushToast]);
 
   const request = useCallback(
-    async (intent: Intent, quiet = false): Promise<Ack | null> => {
+    async (intent: Intent, quiet = false, missing?: () => void): Promise<Ack | null> => {
       try {
         if (!client.current) throw new ApiError('offline', L.offlineError);
         return await client.current.request(intent);
       } catch (e) {
-        if (!quiet) pushToast(e instanceof ApiError ? e.message : L.offlineError);
+        if (missing && e instanceof ApiError && e.code === "waiting_missing") missing();
+        else if (!quiet) pushToast(e instanceof ApiError ? e.message : L.offlineError);
         return null;
       }
     },

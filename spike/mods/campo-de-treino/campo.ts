@@ -526,20 +526,27 @@ let round: { end: number; entries: { name: string; drill: Drill }[] } | undefine
 export function movimento(player: Player) {
   const pawn = player.pawn(),
     c = connectionOf(player)
-  if (!pawn || !c) return reply(player, 'Escolha um herói para correr.')
+  if (!pawn || !c || pawn.health <= 0) { reply(player, 'Escolha um herói para correr.'); return false }
   races.set(keyOf(c), { origin: { ...pawn.position }, start: state.now, stage: 0, next: 0 })
   reply(player, stages[0])
+  return true
 }
 export function warmup(player: Player, args: string) {
-  if (args === 'mira') return alvos(player, '')
+  if (args === 'mira') {
+    if (state.drills.has(player.slot)) return true
+    alvos(player, '')
+    return state.drills.has(player.slot)
+  }
   if (args === 'movimento') return movimento(player)
   if (args === 'livre') {
     const c = connectionOf(player)
     if (c) races.delete(keyOf(c))
     if (state.drills.has(player.slot)) parar(player)
-    return reply(player, 'Treino livre.')
+    reply(player, 'Treino livre.')
+    return false
   }
   reply(player, 'Use /warmup mira, movimento ou livre.')
+  return false
 }
 export function competicao(player: Player) {
   const group = [...state.people.values()]
@@ -573,7 +580,7 @@ function activities() {
     round = undefined
   }
   for (const [k, r] of races) {
-    const person = state.people.get(k)
+    const person = players().find(c => keyOf(c) === k)
     if (!person) {
       races.delete(k)
       continue

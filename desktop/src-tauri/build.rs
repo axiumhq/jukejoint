@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "engine_join",
     "engine_stop",
     "engine_session",
+    "engine_game_status",
 ];
 
 fn main() {

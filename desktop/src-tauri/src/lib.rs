@@ -92,7 +92,10 @@ pub fn run() {
             // o verifier, então não há como terminar. Basta clicar em Entrar de novo.
             let first = deeplink::find_in_args(std::env::args().skip(1), SLUG).map(|u| (deeplink::parse(&u, SLUG), u));
             let start = match &first {
-                Some((Ok(Link::Join(id)), _)) => format!("sala/{}", id.as_str()),
+                Some((Ok(Link::Join(id)), _)) => match id.as_str().strip_prefix("wait_") {
+                    Some(room) => format!("espera/{room}"),
+                    None => format!("sala/{}", id.as_str()),
+                },
                 _ => String::new(),
             };
             create_main_window(app.handle(), &start)?;

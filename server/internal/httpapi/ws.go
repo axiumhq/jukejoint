@@ -163,7 +163,9 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			bad++
 			c.Send(lobby.Msg{"type": "error", "req": in.Req, "code": "rate_limited", "message": "Calma: pedidos demais em pouco tempo."})
 		} else if strings.HasPrefix(in.Type, "waiting_") {
-			if s.waits.handle(c, ref, in) {
+			if in.Type == "waiting_open" && ref != nil && in.LobbyID != "" && !s.waits.exists(in.LobbyID) {
+				c.Send(lobby.Msg{"type": "error", "req": in.Req, "code": "waiting_missing", "message": "Sala encerrada ou convite inválido."})
+			} else if s.waits.handle(c, ref, in) {
 				c.Send(lobby.Msg{"type": "ack", "req": in.Req})
 			} else {
 				c.Send(lobby.Msg{"type": "error", "req": in.Req, "code": "waiting", "message": "Sala indisponível ou ação não permitida."})
